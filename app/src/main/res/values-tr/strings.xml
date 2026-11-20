@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Plak</string>
+    <string name="search_hint">Şarkı ara</string>
+    <string name="search_idle">YouTube Music\'te bir şarkı arayın.</string>
+    <string name="search_empty">“%1$s” için şarkı bulunamadı.</string>
+    <string name="search_error_network">YouTube\'a ulaşılamadı. Bağlantınızı kontrol edin.</string>
+    <string name="search_error_generic">Arama başarısız oldu: %1$s</string>
+    <string name="retry">Tekrar dene</string>
+    <string name="play">Oynat</string>
+    <string name="pause">Duraklat</string>
+    <string name="playback_error">Oynatma başarısız oldu: %1$s</string>
+</resources>
