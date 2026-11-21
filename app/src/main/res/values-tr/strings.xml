@@ -9,7 +9,7 @@
     <string name="retry">Tekrar dene</string>
     <string name="play">Oynat</string>
     <string name="pause">Duraklat</string>
-    <string name="playback_error">Oynatma başarısız oldu: %1$s</string>
+    <string name="playback_error">%1$s</string>
     <string name="settings">Ayarlar</string>
     <string name="back">Geri</string>
     <string name="settings_playback">Çalma</string>

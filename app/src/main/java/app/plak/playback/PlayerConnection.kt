@@ -296,8 +296,13 @@ class PlayerConnection(context: Context) {
         _state.update { it.copy(error = PlayerError(errorCounter, message)) }
     }
 
+    /**
+     * The service already replaces exception text with a short localized message (see
+     * `UserFacingErrorPlayer`); the technical detail is in the event log, not on screen.
+     */
     private fun describe(error: PlaybackException): String =
-        error.cause?.message?.takeIf { it.isNotBlank() } ?: error.message ?: error.errorCodeName
+        error.message?.takeIf { it.isNotBlank() } ?: error.cause?.message?.takeIf { it.isNotBlank() }
+            ?: error.errorCodeName
 
     private companion object {
         /** How long the service gets to skip or retry before an error is shown. */

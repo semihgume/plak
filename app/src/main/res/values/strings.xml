@@ -9,7 +9,7 @@
     <string name="retry">Retry</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
-    <string name="playback_error">Playback failed: %1$s</string>
+    <string name="playback_error">%1$s</string>
     <string name="settings">Settings</string>
     <string name="back">Back</string>
     <string name="settings_playback">Playback</string>
