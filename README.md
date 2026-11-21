@@ -9,7 +9,9 @@ parsing, audio stream resolution) is written from scratch in this repository; no
 
 Version 0.1.0. What works today:
 
-- Searching YouTube Music for songs, without an account
+- Searching YouTube Music without an account: songs, albums, artists and playlists, with suggestions
+- Album, artist and playlist pages, and an Explore tab with recommendations; albums and playlists can be
+  saved to the local library as a copy
 - Playing a song (Opus, roughly 136–146 kbps), with optional loudness normalization
 - A play queue that continues with similar songs by itself, a full-screen player and a queue view
 - Background playback with a media notification and lock-screen controls; the queue survives a restart
@@ -20,8 +22,7 @@ Version 0.1.0. What works today:
 - Android Auto: browse the library and downloads, search, like, previous/next
 - A diagnostics screen with a one-tap self-test and a copyable report that contains no personal data
 
-Not there yet: album and artist pages, a fallback for when the single playback client identity stops
-working.
+Not there yet: a fallback for when the single playback client identity stops working.
 
 ## Building
 
