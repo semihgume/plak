@@ -1,11 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Plak</string>
-    <string name="search_hint">Search songs</string>
-    <string name="search_idle">Search for a song.</string>
+    <string name="search_hint">Songs, albums, artists</string>
+    <string name="search_idle">Search for songs, albums, artists and playlists.</string>
     <string name="search_empty">No songs found for “%1$s”.</string>
     <string name="search_error_network">Could not reach the music service. Check your connection.</string>
     <string name="search_error_generic">Search failed: %1$s</string>
+    <string name="search_empty_albums">No albums found for “%1$s”.</string>
+    <string name="search_empty_artists">No artists found for “%1$s”.</string>
+    <string name="search_empty_playlists">No playlists found for “%1$s”.</string>
+    <string name="search_tab_songs">Songs</string>
+    <string name="search_tab_albums">Albums</string>
+    <string name="search_tab_artists">Artists</string>
+    <string name="search_tab_playlists">Playlists</string>
+    <string name="search_corrected">Showing results for “%1$s”</string>
+    <string name="search_more_failed">Could not load more results.</string>
+    <string name="search_clear_text">Clear search text</string>
+    <string name="search_history_title">Recent searches</string>
+    <string name="search_history_remove">Remove “%1$s” from recent searches</string>
+    <string name="search_history_clear_title">Clear recent searches?</string>
+    <string name="search_history_clear_text">Your recent searches will be deleted from this phone.</string>
+    <string name="settings_search">Search</string>
+    <string name="keep_search_history">Keep search history</string>
+    <string name="keep_search_history_summary">Show recent searches when the search field is empty. Kept only on this phone; turning this off deletes them.</string>
     <string name="retry">Retry</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>

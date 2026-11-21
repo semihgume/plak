@@ -1,11 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Plak</string>
-    <string name="search_hint">Şarkı ara</string>
-    <string name="search_idle">Bir şarkı arayın.</string>
+    <string name="search_hint">Şarkı, albüm, sanatçı</string>
+    <string name="search_idle">Şarkı, albüm, sanatçı ve liste arayın.</string>
     <string name="search_empty">“%1$s” için şarkı bulunamadı.</string>
     <string name="search_error_network">Müzik servisine ulaşılamadı. Bağlantınızı kontrol edin.</string>
     <string name="search_error_generic">Arama başarısız oldu: %1$s</string>
+    <string name="search_empty_albums">“%1$s” için albüm bulunamadı.</string>
+    <string name="search_empty_artists">“%1$s” için sanatçı bulunamadı.</string>
+    <string name="search_empty_playlists">“%1$s” için liste bulunamadı.</string>
+    <string name="search_tab_songs">Şarkılar</string>
+    <string name="search_tab_albums">Albümler</string>
+    <string name="search_tab_artists">Sanatçılar</string>
+    <string name="search_tab_playlists">Listeler</string>
+    <string name="search_corrected">“%1$s” için sonuçlar gösteriliyor</string>
+    <string name="search_more_failed">Daha fazla sonuç yüklenemedi.</string>
+    <string name="search_clear_text">Arama metnini temizle</string>
+    <string name="search_history_title">Son aramalar</string>
+    <string name="search_history_remove">“%1$s” aramasını son aramalardan kaldır</string>
+    <string name="search_history_clear_title">Son aramalar temizlensin mi?</string>
+    <string name="search_history_clear_text">Son aramalarınız bu telefondan silinecek.</string>
+    <string name="settings_search">Arama</string>
+    <string name="keep_search_history">Arama geçmişini tut</string>
+    <string name="keep_search_history_summary">Arama alanı boşken son aramaları gösterir. Yalnızca bu telefonda saklanır; kapatınca silinir.</string>
     <string name="retry">Tekrar dene</string>
     <string name="play">Oynat</string>
     <string name="pause">Duraklat</string>

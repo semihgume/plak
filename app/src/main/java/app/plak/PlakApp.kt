@@ -18,6 +18,8 @@ import app.plak.playback.ResolvedStreams
 import app.plak.playback.SongPlayedListener
 import app.plak.playback.YouTubeDataSource
 import app.plak.playback.cache.AudioCaches
+import app.plak.search.PrefsSearchHistoryStorage
+import app.plak.search.SearchHistory
 import app.plak.settings.AppSettings
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -84,6 +86,13 @@ class AppContainer(context: Context) {
         databaseProvider = media3Database,
         scope = scope,
     ).also { it.start() }
+
+    /** Submitted searches, kept on the phone while the setting allows it. */
+    val searchHistory = SearchHistory(PrefsSearchHistoryStorage(context), enabled = { settings.keepSearchHistory.value })
+        .also { history ->
+            // Turning the setting off deletes what was kept.
+            scope.launch { settings.keepSearchHistory.collect { keep -> if (!keep) history.clear() } }
+        }
 
     /** Songs kept for offline play. */
     val downloads: Downloads get() = downloadEngine

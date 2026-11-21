@@ -64,7 +64,7 @@ data class StorageSettingsState(
 )
 
 /**
- * Settings: playback toggles, storage (downloads and the cache), the library backup, then
+ * Settings: playback toggles, search history, storage (downloads and the cache), the library backup, then
  * Diagnostics (what the app is using, the last error, a self-test, "copy report" for bug reports
  * and a link to the event log, which has its own screen).
  */
@@ -82,6 +82,9 @@ fun SettingsScreen(
     onAutoplayChange: (Boolean) -> Unit,
     normalizeLoudness: Boolean,
     onNormalizeLoudnessChange: (Boolean) -> Unit,
+    keepSearchHistory: Boolean,
+    /** Turning it off deletes the kept searches. */
+    onKeepSearchHistoryChange: (Boolean) -> Unit,
     storage: StorageSettingsState,
     onCacheLimitChange: (Long) -> Unit,
     onClearCache: () -> Unit,
@@ -134,6 +137,16 @@ fun SettingsScreen(
                     summary = stringResource(R.string.normalize_loudness_summary),
                     checked = normalizeLoudness,
                     onCheckedChange = onNormalizeLoudnessChange,
+                )
+            }
+
+            item { SectionHeader(stringResource(R.string.settings_search)) }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.keep_search_history),
+                    summary = stringResource(R.string.keep_search_history_summary),
+                    checked = keepSearchHistory,
+                    onCheckedChange = onKeepSearchHistoryChange,
                 )
             }
 

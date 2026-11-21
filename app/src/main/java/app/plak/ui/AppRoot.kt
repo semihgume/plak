@@ -67,7 +67,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import app.plak.R
+import app.plak.innertube.AlbumItem
+import app.plak.innertube.ArtistItem
 import app.plak.innertube.LogLevel
+import app.plak.innertube.PlaylistItem
 import app.plak.innertube.Song
 import app.plak.playback.PlayerConnection
 import app.plak.settings.AppSettings
@@ -218,19 +221,42 @@ fun AppRoot(
                     popExitTransition = { fadeOut(tween(TRANSITION_MS)) },
                 ) {
                     navigation<SearchGraph>(startDestination = SearchRoute) {
-                        composable<SearchRoute> {
+                        composable<SearchRoute> { entry ->
                             val search: SearchViewModel = viewModel(factory = SearchViewModel.Factory)
                             val query by search.query.collectAsStateWithLifecycle()
-                            val searchState by search.state.collectAsStateWithLifecycle()
+                            val results by search.results.collectAsStateWithLifecycle()
+                            val suggestions by search.suggestions.collectAsStateWithLifecycle()
+                            val history by search.history.collectAsStateWithLifecycle()
+                            // Like dropUnlessResumed: a double tap opens a page once.
+                            val open: (Any) -> Unit = { route ->
+                                if (entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                    navController.navigate(route)
+                                }
+                            }
                             SearchScreen(
                                 query = query,
-                                state = searchState,
+                                results = results,
+                                suggestions = suggestions,
+                                history = history,
                                 favoriteIds = favoriteIds,
                                 onQueryChange = search::onQueryChange,
-                                onSearch = search::search,
+                                onFieldFocused = search::onFieldFocused,
+                                onSearch = { search.search() },
+                                onSearchText = { text -> search.search(text) },
+                                onSelectTab = search::selectTab,
                                 onRetry = search::retry,
-                                // Just this song; the service continues with similar songs.
-                                onSongClick = { song -> playList(listOf(song), 0) },
+                                onLoadMore = search::loadMore,
+                                onItemClick = { item ->
+                                    when (item) {
+                                        // Just this song; the service continues with similar songs.
+                                        is Song -> playList(listOf(item), 0)
+                                        is AlbumItem -> open(AlbumRoute(item.browseId))
+                                        is ArtistItem -> open(ArtistRoute(item.browseId))
+                                        is PlaylistItem -> open(CatalogPlaylistRoute(item.playlistId))
+                                    }
+                                },
+                                onRemoveHistory = search::removeFromHistory,
+                                onClearHistory = search::clearHistory,
                                 onOpenSettings = dropUnlessResumed { navController.navigate(SettingsRoute) },
                             )
                         }
@@ -365,6 +391,7 @@ fun AppRoot(
                         val selfTest by diagnostics.selfTest.collectAsStateWithLifecycle()
                         val normalizeLoudness by settings.normalizeLoudness.collectAsStateWithLifecycle()
                         val autoplay by settings.autoplay.collectAsStateWithLifecycle()
+                        val keepSearchHistory by settings.keepSearchHistory.collectAsStateWithLifecycle()
                         val backup by library.backupState.collectAsStateWithLifecycle()
                         val storageUse by downloads.storage.collectAsStateWithLifecycle()
                         val cacheLimit by settings.cacheLimitBytes.collectAsStateWithLifecycle()
@@ -387,6 +414,8 @@ fun AppRoot(
                             onAutoplayChange = settings::setAutoplay,
                             normalizeLoudness = normalizeLoudness,
                             onNormalizeLoudnessChange = settings::setNormalizeLoudness,
+                            keepSearchHistory = keepSearchHistory,
+                            onKeepSearchHistoryChange = settings::setKeepSearchHistory,
                             storage = StorageSettingsState(storageUse, cacheLimit, wifiOnly, downloadLiked),
                             onCacheLimitChange = settings::setCacheLimitBytes,
                             onClearCache = downloads::clearCache,

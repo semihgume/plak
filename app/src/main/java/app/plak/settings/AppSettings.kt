@@ -61,6 +61,16 @@ class AppSettings(context: Context) {
         downloadLikedState.value = enabled
     }
 
+    private val keepSearchHistoryState = MutableStateFlow(prefs.getBoolean(KEY_KEEP_SEARCH_HISTORY, true))
+
+    /** Remember submitted searches on the phone. On by default; turning it off clears them (see AppContainer). */
+    val keepSearchHistory: StateFlow<Boolean> = keepSearchHistoryState.asStateFlow()
+
+    fun setKeepSearchHistory(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_KEEP_SEARCH_HISTORY, enabled) }
+        keepSearchHistoryState.value = enabled
+    }
+
     companion object {
         const val DEFAULT_CACHE_LIMIT_BYTES = 1024L * 1024 * 1024
         const val MIN_CACHE_LIMIT_BYTES = 100L * 1024 * 1024
@@ -74,5 +84,6 @@ class AppSettings(context: Context) {
         private const val KEY_CACHE_LIMIT = "cache_limit_bytes"
         private const val KEY_DOWNLOAD_WIFI_ONLY = "download_wifi_only"
         private const val KEY_DOWNLOAD_LIKED = "download_liked"
+        private const val KEY_KEEP_SEARCH_HISTORY = "keep_search_history"
     }
 }
