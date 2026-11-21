@@ -16,11 +16,13 @@ Version 0.1.0. What works today:
 - A play queue that continues with similar songs by itself, a full-screen player and a queue view
 - Background playback with a media notification and lock-screen controls; the queue survives a restart
 - Recovery on the road: unplayable songs are skipped, network failures are retried
-- A local library without any account: liked songs, playlists, play history, JSON backup and restore
+- A local library without any account: liked songs, playlists, play history, JSON backup and restore;
+  lists can be sorted and searched
 - Offline: played songs are cached on disk; songs, playlists and liked songs can be downloaded and
   play without a network
 - Android Auto: browse the library and downloads, search, like, previous/next
 - A diagnostics screen with a one-tap self-test and a copyable report that contains no personal data
+- English and Turkish, following the phone or chosen in settings
 
 Not there yet: a fallback for when the single playback client identity stops working.
 
