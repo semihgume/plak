@@ -316,6 +316,7 @@ fun AppRoot(
                         val lastError by diagnostics.lastError.collectAsStateWithLifecycle()
                         val selfTest by diagnostics.selfTest.collectAsStateWithLifecycle()
                         val normalizeLoudness by settings.normalizeLoudness.collectAsStateWithLifecycle()
+                        val autoplay by settings.autoplay.collectAsStateWithLifecycle()
                         val backup by library.backupState.collectAsStateWithLifecycle()
                         val exportLauncher = rememberLauncherForActivityResult(
                             ActivityResultContracts.CreateDocument(BACKUP_MIME_TYPE),
@@ -329,6 +330,8 @@ fun AppRoot(
                             selfTest = selfTest,
                             entries = entries,
                             backup = backup,
+                            autoplay = autoplay,
+                            onAutoplayChange = settings::setAutoplay,
                             normalizeLoudness = normalizeLoudness,
                             onNormalizeLoudnessChange = settings::setNormalizeLoudness,
                             onBack = dropUnlessResumed { navController.popBackStack() },

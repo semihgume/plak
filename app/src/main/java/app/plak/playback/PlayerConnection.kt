@@ -2,6 +2,7 @@ package app.plak.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -61,12 +62,15 @@ class PlayerConnection(context: Context) {
     private var pending: ((MediaController) -> Unit)? = null
     private var pollJob: Job? = null
     private var errorCounter = 0L
+    private var errorJob: Job? = null
+    private var lastShownMessage: String? = null
+    private var lastShownAtMs = 0L
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) =
             refresh(player, queueChanged = events.contains(Player.EVENT_TIMELINE_CHANGED))
 
-        override fun onPlayerError(error: PlaybackException) = reportError(describe(error))
+        override fun onPlayerError(error: PlaybackException) = reportErrorUnlessRecovered(describe(error))
     }
 
     fun connect() {
@@ -95,6 +99,8 @@ class PlayerConnection(context: Context) {
     fun disconnect() {
         pollJob?.cancel()
         pollJob = null
+        errorJob?.cancel()
+        errorJob = null
         controller?.removeListener(listener)
         controller = null
         future?.let { MediaController.releaseFuture(it) }
@@ -267,6 +273,24 @@ class PlayerConnection(context: Context) {
         }
     }
 
+    /**
+     * The service skips unplayable songs and retries after network failures by itself, so an
+     * error is only worth showing if the player is still stuck on it a moment later, and the
+     * same message is not repeated while the service keeps retrying.
+     */
+    private fun reportErrorUnlessRecovered(message: String) {
+        errorJob?.cancel()
+        errorJob = scope.launch {
+            delay(ERROR_GRACE_MS)
+            if (controller?.playerError == null) return@launch
+            val now = SystemClock.elapsedRealtime()
+            if (message == lastShownMessage && now - lastShownAtMs < ERROR_REPEAT_MS) return@launch
+            lastShownMessage = message
+            lastShownAtMs = now
+            reportError(message)
+        }
+    }
+
     private fun reportError(message: String) {
         errorCounter++
         _state.update { it.copy(error = PlayerError(errorCounter, message)) }
@@ -274,4 +298,12 @@ class PlayerConnection(context: Context) {
 
     private fun describe(error: PlaybackException): String =
         error.cause?.message?.takeIf { it.isNotBlank() } ?: error.message ?: error.errorCodeName
+
+    private companion object {
+        /** How long the service gets to skip or retry before an error is shown. */
+        const val ERROR_GRACE_MS = 1_500L
+
+        /** The same error message is shown at most once in this period. */
+        const val ERROR_REPEAT_MS = 120_000L
+    }
 }

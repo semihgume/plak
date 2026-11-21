@@ -61,6 +61,8 @@ fun SettingsScreen(
     selfTest: SelfTestUiState,
     entries: List<LogEntry>,
     backup: BackupUiState,
+    autoplay: Boolean,
+    onAutoplayChange: (Boolean) -> Unit,
     normalizeLoudness: Boolean,
     onNormalizeLoudnessChange: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -93,6 +95,14 @@ fun SettingsScreen(
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             item { SectionHeader(stringResource(R.string.settings_playback), divider = false) }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.autoplay),
+                    summary = stringResource(R.string.autoplay_summary),
+                    checked = autoplay,
+                    onCheckedChange = onAutoplayChange,
+                )
+            }
             item {
                 SwitchRow(
                     title = stringResource(R.string.normalize_loudness),

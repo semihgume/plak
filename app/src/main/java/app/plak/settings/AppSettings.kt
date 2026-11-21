@@ -20,8 +20,19 @@ class AppSettings(context: Context) {
         normalizeLoudnessState.value = enabled
     }
 
+    private val autoplayState = MutableStateFlow(prefs.getBoolean(KEY_AUTOPLAY, true))
+
+    /** When the queue runs low, extend it with similar songs. On by default. */
+    val autoplay: StateFlow<Boolean> = autoplayState.asStateFlow()
+
+    fun setAutoplay(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_AUTOPLAY, enabled) }
+        autoplayState.value = enabled
+    }
+
     private companion object {
         const val FILE = "settings"
         const val KEY_NORMALIZE_LOUDNESS = "normalize_loudness"
+        const val KEY_AUTOPLAY = "autoplay"
     }
 }

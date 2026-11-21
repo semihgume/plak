@@ -8,11 +8,16 @@ import app.plak.library.LibraryBackup
 import app.plak.library.LibraryRepository
 import app.plak.library.PlakDatabase
 import app.plak.playback.ResolvedStreams
+import app.plak.playback.SongPlayedListener
 import app.plak.settings.AppSettings
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -36,6 +41,22 @@ class AppContainer(context: Context) {
     val library: LibraryRepository by lazy { LibraryRepository(database) }
 
     val libraryBackup: LibraryBackup by lazy { LibraryBackup(database) }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * Told by the playback service once per playthrough that a song was really played (see
+     * [SongPlayedListener]); adds it to the play history.
+     */
+    val songPlayedListener = SongPlayedListener { song ->
+        scope.launch {
+            try {
+                library.recordPlay(song)
+            } catch (e: Exception) {
+                AppLog.e("library", "could not record the play of ${song.videoId}", e)
+            }
+        }
+    }
 }
 
 class PlakApp : Application(), SingletonImageLoader.Factory {
