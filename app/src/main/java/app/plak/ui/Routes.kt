@@ -43,5 +43,6 @@ import kotlinx.serialization.Serializable
 /** The bottom navigation bar's destinations, in display order. */
 enum class TopLevelTab(val graph: Any, val root: Any, @param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     SEARCH(SearchGraph, SearchRoute, R.string.tab_search, R.drawable.ic_search),
+    EXPLORE(ExploreGraph, ExploreRoute, R.string.tab_explore, R.drawable.ic_explore),
     LIBRARY(LibraryGraph, LibraryRoute, R.string.tab_library, R.drawable.ic_library),
 }

@@ -104,6 +104,36 @@
     <string name="added_to_queue">Sıraya eklendi: %1$s</string>
     <string name="tab_search">Ara</string>
     <string name="tab_library">Kütüphane</string>
+    <string name="tab_explore">Keşfet</string>
+    <!-- Katalog sayfaları (albüm, sanatçı, çalma listesi) ve Keşfet sekmesi -->
+    <string name="refresh">Yenile</string>
+    <string name="page_error_network">Müzik servisine ulaşılamadı. Bağlantınızı kontrol edin.</string>
+    <string name="page_error_generic">Bu sayfa yüklenemedi: %1$s</string>
+    <string name="load_more_failed">Devamı yüklenemedi.</string>
+    <string name="refresh_failed">Yenilenemedi. Önceki sayfa gösteriliyor.</string>
+    <string name="explore_empty">Şu anda gösterilecek bir şey yok.</string>
+    <string name="catalog_no_songs">Burada çalınabilecek şarkı yok.</string>
+    <string name="show_all">Tümünü göster</string>
+    <string name="show_more">Daha fazla göster</string>
+    <string name="show_less">Daha az göster</string>
+    <string name="go_to_artist">Sanatçıya git</string>
+    <string name="go_to_album">Albüme git</string>
+    <string name="save_to_library">Kütüphaneye kaydet</string>
+    <string name="saving_to_library">Kaydediliyor…</string>
+    <string name="untitled_playlist">Çalma listesi</string>
+    <string name="open">Aç</string>
+    <string name="save_copy_saved_message">Çalma listelerinize kaydedildi: %1$s</string>
+    <plurals name="save_copy_truncated_message">
+        <item quantity="one">İlk %2$d şarkı çalma listelerinize kaydedildi: %1$s</item>
+        <item quantity="other">İlk %2$d şarkı çalma listelerinize kaydedildi: %1$s</item>
+    </plurals>
+    <string name="save_copy_load_failed_message">“%1$s” listesinin şarkılarının tamamı yüklenemedi. Hiçbir şey kaydedilmedi.</string>
+    <string name="save_copy_no_songs_message">“%1$s” içinde çalınabilecek şarkı yok. Hiçbir şey kaydedilmedi.</string>
+    <string name="save_copy_write_failed_message">“%1$s” kaydedilemedi: %2$s</string>
+    <plurals name="unavailable_songs">
+        <item quantity="one">%d şarkı kullanılamıyor ve gösterilmiyor</item>
+        <item quantity="other">%d şarkı kullanılamıyor ve gösterilmiyor</item>
+    </plurals>
     <string name="liked_songs">Beğendiklerim</string>
     <string name="liked_songs_empty">Beğendiğiniz şarkılar burada görünür. Oynatıcıdaki kalbe dokunun ya da bir şarkının ⋮ menüsünden “Beğen” seçeneğini kullanın.</string>
     <string name="recently_played">Son çalınanlar</string>

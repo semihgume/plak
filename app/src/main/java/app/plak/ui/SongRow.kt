@@ -51,6 +51,10 @@ class SongActions(
     val setLiked: (Song, Boolean) -> Unit,
     /** Pins ("Download") or unpins ("Remove download") the song on its own. */
     val setDownloaded: (Song, Boolean) -> Unit,
+    /** Opens the artist page of a browse id; null hides "Go to artist" everywhere. */
+    val goToArtist: ((String) -> Unit)? = null,
+    /** Opens the album page of a browse id; null hides "Go to album" everywhere. */
+    val goToAlbum: ((String) -> Unit)? = null,
 )
 
 val LocalSongActions = staticCompositionLocalOf<SongActions> { error("No SongActions provided") }
@@ -67,6 +71,8 @@ data class RowAction(val label: String, val onClick: () -> Unit)
  * @param queueActions show "Play next" and "Add to queue" in the menu.
  * @param extraActions shown after the common entries.
  * @param removeAction shown last in the menu.
+ * @param goToArtist offer "Go to artist" when the song has an artist id (false on that artist's own page).
+ * @param goToAlbum offer "Go to album" when the song has an album id (false on that album's own page).
  * @param downloadDetails say the download's size or state in words next to its mark (Downloads screen).
  * @param downloadedBytes the size shown with [downloadDetails] once the song is downloaded.
  */
@@ -84,6 +90,8 @@ fun SongRow(
     queueActions: Boolean = true,
     extraActions: List<RowAction> = emptyList(),
     removeAction: RowAction? = null,
+    goToArtist: Boolean = true,
+    goToAlbum: Boolean = true,
     downloadDetails: Boolean = false,
     downloadedBytes: Long? = null,
     accessibilityActions: List<CustomAccessibilityAction> = emptyList(),
@@ -129,7 +137,7 @@ fun SongRow(
                     )
                 }
             }
-            SongMenu(song, liked, enabled, queueActions, removeAction, extraActions)
+            SongMenu(song, liked, enabled, queueActions, removeAction, extraActions, goToArtist, goToAlbum)
             trailing()
         }
     }
@@ -144,6 +152,8 @@ fun SongMenu(
     queueActions: Boolean = true,
     removeAction: RowAction? = null,
     extraActions: List<RowAction> = emptyList(),
+    goToArtist: Boolean = true,
+    goToAlbum: Boolean = true,
 ) {
     val actions = LocalSongActions.current
     var expanded by remember { mutableStateOf(false) }
@@ -162,6 +172,16 @@ fun SongMenu(
                 actions.setLiked(song, !liked)
             }
             DownloadMenuEntry(song, liked, close, actions)
+            val artistId = song.artistId
+            val openArtist = actions.goToArtist
+            if (goToArtist && artistId != null && openArtist != null) {
+                MenuEntry(stringResource(R.string.go_to_artist), close) { openArtist(artistId) }
+            }
+            val albumId = song.albumId
+            val openAlbum = actions.goToAlbum
+            if (goToAlbum && albumId != null && openAlbum != null) {
+                MenuEntry(stringResource(R.string.go_to_album), close) { openAlbum(albumId) }
+            }
             extraActions.forEach { MenuEntry(it.label, close, it.onClick) }
             if (removeAction != null) {
                 HorizontalDivider()

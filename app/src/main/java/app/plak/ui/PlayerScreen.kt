@@ -25,6 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,6 +89,10 @@ fun PlayerScreen(
     /** Download or remove the current song; see [DownloadsViewModel.toggleSong]. */
     onDownload: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Opens the current song's artist page; null when the song has no artist id. */
+    onGoToArtist: (() -> Unit)? = null,
+    /** Opens the current song's album page; null when the song has no album id. */
+    onGoToAlbum: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     var pullDown by remember { mutableFloatStateOf(0f) }
@@ -109,7 +115,9 @@ fun PlayerScreen(
         ) {
             val artworkUrl = state.current?.thumbnailUrl ?: state.artworkUri
             val artworkSize = min(maxWidth, maxHeight)
-            val header = @Composable { Header(state.current?.videoId, onCollapse, onDownload, onAddToPlaylist, onOpenQueue) }
+            val header = @Composable {
+                Header(state.current?.videoId, onCollapse, onDownload, onAddToPlaylist, onOpenQueue, onGoToArtist, onGoToAlbum)
+            }
             val details = @Composable {
                 Details(
                     state, liked, onToggleLike, onTogglePlayPause, onSkipPrevious, onSkipNext, onSeek, onShuffleUpcoming,
@@ -153,6 +161,8 @@ private fun Header(
     onDownload: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onOpenQueue: () -> Unit,
+    onGoToArtist: (() -> Unit)?,
+    onGoToAlbum: (() -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth().height(PlayerHeaderHeight).padding(top = 4.dp),
@@ -168,6 +178,38 @@ private fun Header(
         }
         IconButton(onClick = onOpenQueue) {
             Icon(painterResource(R.drawable.ic_queue), stringResource(R.string.open_queue))
+        }
+        if (onGoToArtist != null || onGoToAlbum != null) GoToMenu(onGoToArtist, onGoToAlbum)
+    }
+}
+
+/** "Go to artist" and "Go to album" for the current song, behind an overflow button. */
+@Composable
+private fun GoToMenu(onGoToArtist: (() -> Unit)?, onGoToAlbum: (() -> Unit)?) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (onGoToArtist != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.go_to_artist)) },
+                    onClick = {
+                        expanded = false
+                        onGoToArtist()
+                    },
+                )
+            }
+            if (onGoToAlbum != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.go_to_album)) },
+                    onClick = {
+                        expanded = false
+                        onGoToAlbum()
+                    },
+                )
+            }
         }
     }
 }

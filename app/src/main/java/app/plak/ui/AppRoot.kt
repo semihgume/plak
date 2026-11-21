@@ -28,8 +28,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,7 +80,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * The whole UI: a NavHost for the screens (two tabs with their sub-screens, plus settings), the
+ * The whole UI: a NavHost for the screens (three tabs with their sub-screens, plus settings), the
  * mini player and the bottom navigation bar under it, and the full-screen player and its queue
  * as overlays above everything. Also owns the app-wide snackbar and the "add to playlist" picker.
  */
@@ -105,6 +107,7 @@ fun AppRoot(
     val downloadUi = remember(downloadStates, pinnedSongIds, downloadLikedState) {
         DownloadUi(downloadStates, pinnedSongIds, downloadLikedState)
     }
+    val saver: SaveCopyViewModel = viewModel(factory = SaveCopyViewModel.Factory)
     val resources = LocalResources.current
     val navController = rememberNavController()
 
@@ -148,6 +151,40 @@ fun AppRoot(
         downloads.events.collect { showMessage(it.message(resources)) }
     }
 
+    /**
+     * Opens a catalog page in the tab the user is in, from anywhere: the player and the queue
+     * close, and settings (which covers the tabs) is left first.
+     */
+    val openCatalogPage: (Any) -> Unit = { route ->
+        showQueue = false
+        showPlayer = false
+        navController.leaveSettings()
+        navController.navigate(route)
+    }
+    LaunchedEffect(saver) {
+        saver.events.collect { event ->
+            if (event is SaveCopyEvent.Saved) {
+                scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(
+                        message = event.message(resources),
+                        actionLabel = resources.getString(R.string.open),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        showQueue = false
+                        showPlayer = false
+                        navController.leaveSettings()
+                        navController.selectTab(TopLevelTab.LIBRARY)
+                        navController.navigate(PlaylistRoute(event.playlistId))
+                    }
+                }
+            } else {
+                showMessage(event.message(resources))
+            }
+        }
+    }
+
     val playList: (List<Song>, Int) -> Unit = { songs, index ->
         askForNotificationsOnce()
         playerConnection.playAll(songs, index)
@@ -168,6 +205,8 @@ fun AppRoot(
             addToPlaylist = { song -> library.openPlaylistPicker(listOf(song)) },
             setLiked = library::setLiked,
             setDownloaded = downloads::setSongPinned,
+            goToArtist = { id -> openCatalogPage(ArtistRoute(id)) },
+            goToAlbum = { id -> openCatalogPage(AlbumRoute(id)) },
         )
     }
 
@@ -260,6 +299,25 @@ fun AppRoot(
                                 onOpenSettings = dropUnlessResumed { navController.navigate(SettingsRoute) },
                             )
                         }
+                        catalogPages(navController, library, saver, playList)
+                    }
+                    navigation<ExploreGraph>(startDestination = ExploreRoute) {
+                        composable<ExploreRoute> { entry ->
+                            val explore: ExploreViewModel = viewModel(factory = ExploreViewModel.Factory)
+                            val exploreState by explore.state.collectAsStateWithLifecycle()
+                            ExploreScreen(
+                                state = exploreState,
+                                favoriteIds = favoriteIds,
+                                onRefresh = explore::refresh,
+                                onRetry = explore::retry,
+                                onLoadMore = explore::loadMore,
+                                onNearEnd = explore::loadMoreIfIdle,
+                                onOpen = { route -> navController.openFrom(entry, route) },
+                                onPlay = playList,
+                                onOpenSettings = dropUnlessResumed { navController.navigate(SettingsRoute) },
+                            )
+                        }
+                        catalogPages(navController, library, saver, playList)
                     }
                     navigation<LibraryGraph>(startDestination = LibraryRoute) {
                         composable<LibraryRoute> { entry ->
@@ -381,6 +439,7 @@ fun AppRoot(
                                 onDownloadChange = { pinned -> downloads.setPlaylistPinned(playlistVm.playlistId, pinned) },
                             )
                         }
+                        catalogPages(navController, library, saver, playList)
                     }
                     composable<SettingsRoute> {
                         // Activity-scoped, as before: a running self-test outlives the screen.
@@ -480,6 +539,8 @@ fun AppRoot(
                     onToggleLike = { current?.let { library.setLiked(it, it.videoId !in favoriteIds) } },
                     onAddToPlaylist = { current?.let { library.openPlaylistPicker(listOf(it)) } },
                     onDownload = { current?.let { downloads.toggleSong(it, it.videoId in favoriteIds) } },
+                    onGoToArtist = current?.artistId?.let { id -> { openCatalogPage(ArtistRoute(id)) } },
+                    onGoToAlbum = current?.albumId?.let { id -> { openCatalogPage(AlbumRoute(id)) } },
                     modifier = if (showQueue) Modifier.clearAndSetSemantics {} else Modifier,
                 )
             }
@@ -542,20 +603,44 @@ private fun TabBar(navController: NavController, destination: NavDestination?) {
                 ?: (tab == TopLevelTab.SEARCH)
             NavigationBarItem(
                 selected = selected,
-                onClick = {
-                    if (!selected) {
-                        navController.navigate(tab.graph) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
-                },
+                onClick = { if (!selected) navController.selectTab(tab) },
                 icon = { Icon(painterResource(tab.icon), contentDescription = null) },
                 label = { Text(stringResource(tab.label)) },
             )
         }
     }
+}
+
+/**
+ * Switches to [tab], saving the current tab's back stack and restoring [tab]'s, unless [tab] is
+ * the current one already.
+ */
+private fun NavController.selectTab(tab: TopLevelTab) {
+    if (currentDestination?.hierarchy?.any { it.hasRoute(tab.graph::class) } == true) return
+    navigate(tab.graph) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+/**
+ * Closes settings and the event log above it, uncovering the tab under them. Does nothing when
+ * settings is not open (popBackStack finds no such entry).
+ */
+private fun NavController.leaveSettings() {
+    popBackStack(SettingsRoute, inclusive = true)
+}
+
+private fun SaveCopyEvent.message(resources: Resources): String = when (this) {
+    is SaveCopyEvent.Saved -> if (truncated) {
+        resources.getQuantityString(R.plurals.save_copy_truncated_message, count, name, count)
+    } else {
+        resources.getString(R.string.save_copy_saved_message, name)
+    }
+    is SaveCopyEvent.LoadFailed -> resources.getString(R.string.save_copy_load_failed_message, name)
+    is SaveCopyEvent.NoSongs -> resources.getString(R.string.save_copy_no_songs_message, name)
+    is SaveCopyEvent.WriteFailed -> resources.getString(R.string.save_copy_write_failed_message, name, detail)
 }
 
 private fun LibraryEvent.message(resources: Resources): String = when (this) {

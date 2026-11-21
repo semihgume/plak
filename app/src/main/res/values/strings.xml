@@ -104,6 +104,36 @@
     <string name="added_to_queue">Added to queue: %1$s</string>
     <string name="tab_search">Search</string>
     <string name="tab_library">Library</string>
+    <string name="tab_explore">Explore</string>
+    <!-- Catalog pages (album, artist, playlist) and the Explore tab -->
+    <string name="refresh">Refresh</string>
+    <string name="page_error_network">Could not reach the music service. Check your connection.</string>
+    <string name="page_error_generic">This page could not be loaded: %1$s</string>
+    <string name="load_more_failed">Could not load more.</string>
+    <string name="refresh_failed">Could not refresh. Showing the earlier page.</string>
+    <string name="explore_empty">Nothing to show right now.</string>
+    <string name="catalog_no_songs">There are no playable songs here.</string>
+    <string name="show_all">Show all</string>
+    <string name="show_more">Show more</string>
+    <string name="show_less">Show less</string>
+    <string name="go_to_artist">Go to artist</string>
+    <string name="go_to_album">Go to album</string>
+    <string name="save_to_library">Save to library</string>
+    <string name="saving_to_library">Saving…</string>
+    <string name="untitled_playlist">Playlist</string>
+    <string name="open">Open</string>
+    <string name="save_copy_saved_message">Saved to your playlists: %1$s</string>
+    <plurals name="save_copy_truncated_message">
+        <item quantity="one">Saved the first %2$d song to your playlists: %1$s</item>
+        <item quantity="other">Saved the first %2$d songs to your playlists: %1$s</item>
+    </plurals>
+    <string name="save_copy_load_failed_message">Not all songs of “%1$s” could be loaded. Nothing was saved.</string>
+    <string name="save_copy_no_songs_message">“%1$s” has no playable songs. Nothing was saved.</string>
+    <string name="save_copy_write_failed_message">“%1$s” could not be saved: %2$s</string>
+    <plurals name="unavailable_songs">
+        <item quantity="one">%d song is unavailable and is not shown</item>
+        <item quantity="other">%d songs are unavailable and are not shown</item>
+    </plurals>
     <string name="liked_songs">Liked songs</string>
     <string name="liked_songs_empty">Songs you like appear here. Tap the heart in the player, or choose Like from a song’s ⋮ menu.</string>
     <string name="recently_played">Recently played</string>
