@@ -103,7 +103,7 @@ internal interface LibraryDao {
 
     @Query(
         """SELECT ps.id AS entryId, ps.position, ps.addedAt, s.videoId, s.title, s.artists, s.album,
-           s.durationText, s.thumbnailUrl
+           s.durationText, s.thumbnailUrl, s.artistId, s.albumId
            FROM playlist_songs ps JOIN songs s ON s.videoId = ps.videoId
            WHERE ps.playlistId = :playlistId ORDER BY ps.position, ps.id""",
     )

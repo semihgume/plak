@@ -108,9 +108,7 @@ sealed interface BrowseId {
             takeIf { it.isNotEmpty() && it.length <= 18 && it.all(Char::isDigit) }?.toLong()?.takeIf { it > 0 }
 
         private fun encodeSong(song: Song): String {
-            val saved = SavedQueue.SavedSong(
-                song.videoId, song.title, song.artists, song.album, song.durationText, song.thumbnailUrl,
-            )
+            val saved = SavedQueue.SavedSong.of(song)
             val text = json.encodeToString(SavedQueue.SavedSong.serializer(), saved)
             return Base64.getUrlEncoder().withoutPadding().encodeToString(text.toByteArray(Charsets.UTF_8))
         }

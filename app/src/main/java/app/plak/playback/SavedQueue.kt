@@ -1,6 +1,7 @@
 package app.plak.playback
 
 import app.plak.innertube.Song
+import app.plak.library.catalogIdOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -28,8 +29,21 @@ data class SavedQueue(
         val album: String? = null,
         val durationText: String? = null,
         val thumbnailUrl: String? = null,
+        /** Absent in queues saved before the ids were kept. */
+        val artistId: String? = null,
+        val albumId: String? = null,
     ) {
-        fun toSong() = Song(videoId, title, artists, album, durationText, thumbnailUrl)
+        fun toSong() = Song(
+            videoId, title, artists, album, durationText, thumbnailUrl,
+            catalogIdOrNull(artistId), catalogIdOrNull(albumId),
+        )
+
+        companion object {
+            fun of(song: Song) = SavedSong(
+                song.videoId, song.title, song.artists, song.album, song.durationText, song.thumbnailUrl,
+                song.artistId, song.albumId,
+            )
+        }
     }
 
     fun toSongs(): List<Song> = songs.map { it.toSong() }
@@ -73,9 +87,7 @@ data class SavedQueue(
             }
             val end = minOf(songs.size, start + maxSongs)
             return SavedQueue(
-                songs = songs.subList(start, end).map {
-                    SavedSong(it.videoId, it.title, it.artists, it.album, it.durationText, it.thumbnailUrl)
-                },
+                songs = songs.subList(start, end).map { SavedSong.of(it) },
                 currentIndex = current - start,
                 positionMs = if (current == currentIndex) positionMs.coerceAtLeast(0L) else 0L,
                 repeatMode = repeatMode,
@@ -84,7 +96,8 @@ data class SavedQueue(
 
         /**
          * Parses a saved queue. Songs with an invalid video id are dropped; the current index
-         * follows the songs that remain. Throws if the text is not a usable queue.
+         * follows the songs that remain. A malformed artist or album id becomes null. Throws if
+         * the text is not a usable queue.
          */
         fun decode(text: String): SavedQueue {
             val raw = json.decodeFromString(serializer(), text)
@@ -98,7 +111,9 @@ data class SavedQueue(
                 0
             }
             return SavedQueue(
-                songs = valid.map { it.value },
+                songs = valid.map {
+                    it.value.copy(artistId = catalogIdOrNull(it.value.artistId), albumId = catalogIdOrNull(it.value.albumId))
+                },
                 currentIndex = index,
                 positionMs = if (currentValid) raw.positionMs.coerceAtLeast(0L) else 0L,
                 repeatMode = raw.repeatMode.takeIf { it in 0..2 } ?: 0,

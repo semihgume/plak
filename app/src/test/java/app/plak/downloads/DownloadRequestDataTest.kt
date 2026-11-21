@@ -27,6 +27,31 @@ class DownloadRequestDataTest {
     }
 
     @Test
+    fun roundTripKeepsTheArtistAndAlbumIds() {
+        val withIds = song.copy(artistId = "UCartist", albumId = "MPREb_album")
+        val back = DownloadRequestData.decode(song.videoId, DownloadRequestData.of(withIds, keptSince = 9L).encode())
+        assertEquals(withIds, back.toSong())
+        assertEquals(9L, back.keptSince)
+    }
+
+    @Test
+    fun aRecordWrittenBeforeTheIdsWereKeptLoadsWithNullIds() {
+        val text = """{"videoId":"dQw4w9WgXcQ","title":"T","artists":"A","album":"Al","keptSince":5}"""
+        val back = DownloadRequestData.decode("dQw4w9WgXcQ", text.toByteArray())
+        assertEquals(Song("dQw4w9WgXcQ", "T", "A", "Al", null, null), back.toSong())
+        assertEquals(5L, back.keptSince)
+    }
+
+    @Test
+    fun malformedIdsBecomeNull() {
+        val text = """{"videoId":"dQw4w9WgXcQ","title":"T","artists":"A","artistId":"UC x","albumId":"MPREb_ok"}"""
+        val back = DownloadRequestData.decode("dQw4w9WgXcQ", text.toByteArray())
+        assertEquals(null, back.artistId)
+        assertEquals("MPREb_ok", back.albumId)
+        assertEquals(null, back.toSong().artistId)
+    }
+
+    @Test
     fun unknownFieldsFromALaterVersionAreIgnored() {
         val text = """{"videoId":"dQw4w9WgXcQ","title":"T","artists":"A","keptSince":5,"future":true}"""
         assertEquals(DownloadRequestData("dQw4w9WgXcQ", "T", "A", keptSince = 5), DownloadRequestData.decode("dQw4w9WgXcQ", text.toByteArray()))

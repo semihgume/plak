@@ -1,6 +1,7 @@
 package app.plak.downloads
 
 import app.plak.innertube.Song
+import app.plak.library.catalogIdOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -19,8 +20,14 @@ data class DownloadRequestData(
     val thumbnailUrl: String? = null,
     /** Epoch ms when the song became kept. */
     val keptSince: Long = 0L,
+    /** Absent in records written before the ids were kept. */
+    val artistId: String? = null,
+    val albumId: String? = null,
 ) {
-    fun toSong() = Song(videoId, title, artists, album, durationText, thumbnailUrl)
+    fun toSong() = Song(
+        videoId, title, artists, album, durationText, thumbnailUrl,
+        catalogIdOrNull(artistId), catalogIdOrNull(albumId),
+    )
 
     fun encode(): ByteArray = json.encodeToString(serializer(), this).toByteArray(Charsets.UTF_8)
 
@@ -32,17 +39,24 @@ data class DownloadRequestData(
 
         fun of(song: Song, keptSince: Long) = DownloadRequestData(
             song.videoId, song.title, song.artists, song.album, song.durationText, song.thumbnailUrl, keptSince,
+            song.artistId, song.albumId,
         )
 
         /**
          * Reads back [encode]'s bytes. Anything unreadable (or for another song) gives a bare entry
-         * named after the video id, so a damaged index never hides a download.
+         * named after the video id, so a damaged index never hides a download. A malformed artist or
+         * album id becomes null.
          */
         fun decode(videoId: String, data: ByteArray?): DownloadRequestData {
             if (data != null && data.isNotEmpty()) {
                 try {
                     val decoded = json.decodeFromString(serializer(), String(data, Charsets.UTF_8))
-                    if (decoded.videoId == videoId) return decoded
+                    if (decoded.videoId == videoId) {
+                        return decoded.copy(
+                            artistId = catalogIdOrNull(decoded.artistId),
+                            albumId = catalogIdOrNull(decoded.albumId),
+                        )
+                    }
                 } catch (_: Exception) {
                     // Fall through to the bare entry.
                 }

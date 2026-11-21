@@ -7,7 +7,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import app.plak.innertube.Song
 
-// Schema version 2 (version 1 plus the two download pin tables). Any change to these classes needs
+// Schema version 3 (version 1, plus the two download pin tables in 2, plus the song's artist and
+// album ids in 3). Any change to these classes needs
 // a new database version and a migration; see PlakDatabase and Migrations. Foreign keys to `songs` use the default NO ACTION, so a song row can only be
 // deleted once nothing references it.
 
@@ -20,6 +21,10 @@ internal data class SongEntity(
     val album: String?,
     val durationText: String?,
     val thumbnailUrl: String?,
+    /** Browse id of the song's first linked artist. Added in schema version 3. */
+    val artistId: String?,
+    /** Browse id of the song's album. Added in schema version 3. */
+    val albumId: String?,
     /** Epoch ms of the last metadata write. */
     val updatedAt: Long,
 )
@@ -120,6 +125,8 @@ internal data class PlaylistEntryRow(
     val album: String?,
     val durationText: String?,
     val thumbnailUrl: String?,
+    val artistId: String?,
+    val albumId: String?,
 )
 
 internal data class PlaylistCountRow(
@@ -139,6 +146,8 @@ internal fun Song.toEntity(updatedAt: Long) = SongEntity(
     album = album,
     durationText = durationText,
     thumbnailUrl = thumbnailUrl,
+    artistId = artistId,
+    albumId = albumId,
     updatedAt = updatedAt,
 )
 
@@ -149,11 +158,13 @@ internal fun SongEntity.toSong() = Song(
     album = album,
     durationText = durationText,
     thumbnailUrl = thumbnailUrl,
+    artistId = artistId,
+    albumId = albumId,
 )
 
 internal fun PlaylistEntryRow.toEntry() = PlaylistEntry(
     entryId = entryId,
     position = position,
     addedAt = addedAt,
-    song = Song(videoId, title, artists, album, durationText, thumbnailUrl),
+    song = Song(videoId, title, artists, album, durationText, thumbnailUrl, artistId, albumId),
 )

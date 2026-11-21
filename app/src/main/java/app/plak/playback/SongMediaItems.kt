@@ -6,6 +6,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import app.plak.innertube.Song
 import app.plak.innertube.thumbnailUrl
+import app.plak.library.catalogIdOrNull
 
 /**
  * The one place where a [Song] becomes a Media3 [MediaItem] and back. The media id is the
@@ -19,6 +20,8 @@ object SongMediaItems {
 
     private const val EXTRA_DURATION_TEXT = "app.plak.durationText"
     private const val EXTRA_THUMBNAIL_URL = "app.plak.thumbnailUrl"
+    private const val EXTRA_ARTIST_ID = "app.plak.artistId"
+    private const val EXTRA_ALBUM_ID = "app.plak.albumId"
 
     fun fromSong(song: Song): MediaItem = MediaItem.Builder()
         .setMediaId(song.videoId)
@@ -36,6 +39,8 @@ object SongMediaItems {
                     Bundle().apply {
                         putString(EXTRA_DURATION_TEXT, song.durationText)
                         putString(EXTRA_THUMBNAIL_URL, song.thumbnailUrl)
+                        putString(EXTRA_ARTIST_ID, song.artistId)
+                        putString(EXTRA_ALBUM_ID, song.albumId)
                     },
                 )
                 .build(),
@@ -54,6 +59,8 @@ object SongMediaItems {
             album = metadata.albumTitle?.toString(),
             durationText = extras?.getString(EXTRA_DURATION_TEXT),
             thumbnailUrl = extras?.getString(EXTRA_THUMBNAIL_URL) ?: metadata.artworkUri?.toString(),
+            artistId = catalogIdOrNull(extras?.getString(EXTRA_ARTIST_ID)),
+            albumId = catalogIdOrNull(extras?.getString(EXTRA_ALBUM_ID)),
         )
     }
 }

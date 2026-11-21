@@ -120,6 +120,55 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun `artist and album ids are stored and read back from every list`() = runBlocking<Unit> {
+        val withIds = song("a").copy(artistId = "UCartistA", albumId = "MPREb_albumA")
+        repo.setFavorite(withIds, true)
+        val p = repo.createPlaylist("p")
+        repo.addToPlaylist(p, listOf(withIds))
+        repo.recordPlay(withIds)
+        assertEquals(withIds, repo.getFavorites().single())
+        assertEquals(withIds, repo.getPlaylist(p)!!.songs.single())
+        assertEquals(withIds, repo.getRecentlyPlayed(10).single())
+        assertEquals(withIds, repo.getSongs(listOf("a")).getValue("a"))
+    }
+
+    @Test
+    fun `saving a song again without ids keeps the stored ids`() = runBlocking<Unit> {
+        repo.setFavorite(song("a").copy(artistId = "UCartistA", albumId = "MPREb_albumA"), true)
+        // Every write path, each from a source that does not know the ids.
+        val writes = listOf<suspend () -> Unit>(
+            { repo.recordPlay(song("a").copy(title = "Renamed")) },
+            { repo.addToPlaylist(repo.createPlaylist("p"), listOf(song("a").copy(title = "In playlist"))) },
+            { repo.setSongPinned(song("a").copy(title = "Pinned"), true) },
+            { repo.setFavorite(song("a").copy(title = "Liked again"), true) },
+        )
+        for ((write, title) in writes.zip(listOf("Renamed", "In playlist", "Pinned", "Liked again"))) {
+            write()
+            val stored = repo.getSongs(listOf("a")).getValue("a")
+            assertEquals(title, stored.title) // the other fields keep their rule: the new title wins
+            assertEquals("UCartistA", stored.artistId)
+            assertEquals("MPREb_albumA", stored.albumId)
+        }
+    }
+
+    @Test
+    fun `new ids replace stored ones, each field on its own`() = runBlocking<Unit> {
+        repo.recordPlay(song("a").copy(artistId = "UCold", albumId = "MPREb_old"))
+        repo.recordPlay(song("a").copy(artistId = "UCnew"))
+        assertEquals("UCnew" to "MPREb_old", dao.song("a")!!.let { it.artistId to it.albumId })
+        repo.recordPlay(song("a").copy(albumId = "MPREb_new"))
+        assertEquals("UCnew" to "MPREb_new", dao.song("a")!!.let { it.artistId to it.albumId })
+        repo.recordPlay(song("a").copy(artistId = "UCthird", albumId = "MPREb_third"))
+        assertEquals("UCthird" to "MPREb_third", dao.song("a")!!.let { it.artistId to it.albumId })
+
+        // A song first saved without ids gains them later, again one field at a time.
+        repo.recordPlay(song("b"))
+        assertEquals(null to null, dao.song("b")!!.let { it.artistId to it.albumId })
+        repo.recordPlay(song("b").copy(albumId = "MPREb_b"))
+        assertEquals(null to "MPREb_b", dao.song("b")!!.let { it.artistId to it.albumId })
+    }
+
+    @Test
     fun `unreferenced songs are only deleted on request`() = runBlocking<Unit> {
         repo.setFavorite(song("fav"), true)
         val p = repo.createPlaylist("p")

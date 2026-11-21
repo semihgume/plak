@@ -16,6 +16,7 @@ class BrowseIdsTest {
         BrowseId.FolderSong(BrowseId.Playlist(7), 3, "dQw4w9WgXcQ"),
         BrowseId.SearchSong(testSong(3)),
         BrowseId.SearchSong(Song("a-b_c123XYZ", "Gidiyorum / “Şarkı”: 1/2", "Sezen Aksu, Ç", null, null, null)),
+        BrowseId.SearchSong(testSong(4).copy(artistId = "UCartist", albumId = "MPREb_album")),
     )
 
     @Test

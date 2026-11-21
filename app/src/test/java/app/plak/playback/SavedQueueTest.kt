@@ -77,6 +77,45 @@ class SavedQueueTest {
         assertEquals(0, q.positionMs)
     }
 
+    @Test
+    fun `a queue saved before the ids were kept loads with null ids`() {
+        val text = """{"version":1,"songs":[
+            {"videoId":"${id(1)}","title":"a","artists":"b","album":"c","durationText":"3:00","thumbnailUrl":"https://img/1"}
+        ],"currentIndex":0,"positionMs":1500,"repeatMode":1}"""
+        val q = SavedQueue.decode(text)
+        assertEquals(listOf(Song(id(1), "a", "b", "c", "3:00", "https://img/1")), q.toSongs())
+        assertEquals(1500, q.positionMs)
+    }
+
+    @Test
+    fun `round trip keeps the artist and album ids`() {
+        val songs = listOf(
+            song(1).copy(artistId = "UCartist-1", albumId = "MPREb_album_1"),
+            song(2).copy(artistId = "UCartist2"),
+            song(3).copy(albumId = "MPREb_3"),
+            song(4),
+        )
+        val queue = SavedQueue.of(songs, currentIndex = 0, positionMs = 0, repeatMode = 0)!!
+        val decoded = SavedQueue.decode(queue.encode())
+        assertEquals(queue, decoded)
+        assertEquals(songs, decoded.toSongs())
+        // Absent ids are left out of the file rather than written as null.
+        assertFalse("albumId" in SavedQueue.of(listOf(song(4)), 0, 0, 0)!!.encode())
+    }
+
+    @Test
+    fun `a malformed artist or album id becomes null`() {
+        val long = "a".repeat(129)
+        val text = """{"version":1,"songs":[
+            {"videoId":"${id(1)}","title":"a","artists":"b","artistId":"UC bad","albumId":"MPREb_ok"},
+            {"videoId":"${id(2)}","title":"a","artists":"b","artistId":"","albumId":"$long"},
+            {"videoId":"${id(3)}","title":"a","artists":"b","artistId":"${"a".repeat(128)}","albumId":"x/y"}
+        ],"currentIndex":0,"positionMs":0}"""
+        val q = SavedQueue.decode(text)
+        assertEquals(listOf(null to "MPREb_ok", null to null, "a".repeat(128) to null), q.songs.map { it.artistId to it.albumId })
+        assertEquals(listOf(null to "MPREb_ok", null to null, "a".repeat(128) to null), q.toSongs().map { it.artistId to it.albumId })
+    }
+
     @Test(expected = Exception::class)
     fun `unknown version is rejected`() {
         SavedQueue.decode("""{"version":99,"songs":[{"videoId":"${id(1)}","title":"a","artists":"b"}],"currentIndex":0,"positionMs":0}""")

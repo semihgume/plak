@@ -21,7 +21,7 @@ import androidx.room.RoomDatabase
         PinnedSongEntity::class,
         PinnedPlaylistEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 internal abstract class PlakDatabase : RoomDatabase() {

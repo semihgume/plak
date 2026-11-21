@@ -27,5 +27,17 @@ internal object Migrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
+    /**
+     * 2 → 3: adds the song's artist and album browse ids (`songs.artistId`, `songs.albumId`), both
+     * nullable without a default, so every existing row gets null. Nothing else is touched. The
+     * columns match the ones Room declares for version 3.
+     */
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `songs` ADD COLUMN `artistId` TEXT")
+            db.execSQL("ALTER TABLE `songs` ADD COLUMN `albumId` TEXT")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 }

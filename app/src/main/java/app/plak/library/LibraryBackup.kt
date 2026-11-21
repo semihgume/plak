@@ -14,7 +14,10 @@ import kotlinx.serialization.json.jsonObject
  *
  * Format (version 1): `{"format": "plak-library", "version": 1, "exportedAt": ms, "songs": [...],
  * "favorites": [...], "playlists": [{"name", "createdAt", "updatedAt", "entries": [...]}],
- * "history": [...]}`. Playlist entries are in playlist order. Unknown fields are ignored, so a
+ * "history": [...]}`. A song is `{"videoId", "title", "artists", "album", "durationText",
+ * "thumbnailUrl", "artistId", "albumId", "updatedAt"}`; the fields after `artists` may be null or
+ * absent (`artistId` and `albumId` were added later and are absent from older backups).
+ * Playlist entries are in playlist order. Unknown fields are ignored, so a
  * later version may add fields without bumping [VERSION]; removing or changing the meaning of a
  * field needs a new version.
  */
@@ -34,7 +37,10 @@ class LibraryBackup internal constructor(
                 version = VERSION,
                 exportedAt = clock(),
                 songs = dao.allSongs().map {
-                    BackupSong(it.videoId, it.title, it.artists, it.album, it.durationText, it.thumbnailUrl, it.updatedAt)
+                    BackupSong(
+                        it.videoId, it.title, it.artists, it.album, it.durationText, it.thumbnailUrl,
+                        it.artistId, it.albumId, it.updatedAt,
+                    )
                 },
                 favorites = dao.allFavorites().map { BackupFavorite(it.videoId, it.likedAt) },
                 playlists = dao.allPlaylists().map { p ->
@@ -73,7 +79,10 @@ class LibraryBackup internal constructor(
         var songsAdded = 0
         var songsUpdated = 0
         for (s in backup.songs) {
-            val entity = SongEntity(s.videoId, s.title, s.artists, s.album, s.durationText, s.thumbnailUrl, s.updatedAt)
+            val entity = SongEntity(
+                s.videoId, s.title, s.artists, s.album, s.durationText, s.thumbnailUrl,
+                catalogIdOrNull(s.artistId), catalogIdOrNull(s.albumId), s.updatedAt,
+            )
             when (dao.putSong(entity, onlyIfNewer = true)) {
                 SongWrite.ADDED -> songsAdded++
                 SongWrite.UPDATED -> songsUpdated++
@@ -243,6 +252,8 @@ internal data class BackupSong(
     val album: String? = null,
     val durationText: String? = null,
     val thumbnailUrl: String? = null,
+    val artistId: String? = null,
+    val albumId: String? = null,
     val updatedAt: Long = 0,
 )
 

@@ -2,9 +2,12 @@ package app.plak.library
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -153,6 +156,77 @@ class LibraryBackupTest {
         repo(source).recordPlay(song("a").copy(title = "Newest"))
         assertEquals(1, backup(target).import(backup(source).export()).songsUpdated)
         assertEquals("Newest", target.libraryDao().song("a")!!.title)
+    }
+
+    @Test
+    fun `a backup without artist and album ids imports with null ids`() = runBlocking<Unit> {
+        val text = """
+            {"format": "plak-library", "version": 1, "exportedAt": 1,
+             "songs": [{"videoId": "a", "title": "T", "artists": "A", "album": "Al", "durationText": "3:00",
+                        "thumbnailUrl": "https://img/a.jpg", "updatedAt": 5}],
+             "favorites": [{"videoId": "a", "likedAt": 7}], "playlists": [], "history": []}
+        """.trimIndent()
+        assertEquals(ImportResult(1, 0, 1, 0, 0, 0, 0), backup(target).import(text))
+        val song = repo(target).getFavorites().single()
+        assertEquals("Al", song.album)
+        assertEquals(null, song.artistId)
+        assertEquals(null, song.albumId)
+    }
+
+    @Test
+    fun `export then import keeps the artist and album ids`() = runBlocking<Unit> {
+        val withIds = song("a").copy(artistId = "UCartistA", albumId = "MPREb_albumA")
+        repo(source).setFavorite(withIds, true)
+        repo(source).recordPlay(song("b").copy(albumId = "MPREb_albumB"))
+        val text = backup(source).export()
+        val written = Json.parseToJsonElement(text).jsonObject["songs"]!!.jsonArray
+            .associate { it.jsonObject["videoId"]!!.jsonPrimitive.content to it.jsonObject }
+        assertEquals(JsonPrimitive("UCartistA"), written.getValue("a")["artistId"])
+        assertEquals(JsonNull, written.getValue("b")["artistId"]) // written like `album`: null, not left out
+        backup(target).import(text)
+        assertEquals(withIds, repo(target).getFavorites().single())
+        assertEquals("MPREb_albumB", repo(target).getSongs(listOf("b")).getValue("b").albumId)
+        assertEquals(null, repo(target).getSongs(listOf("b")).getValue("b").artistId)
+        assertEquals(contents(source), contents(target))
+    }
+
+    @Test
+    fun `importing a backup without ids keeps the ids the library has`() = runBlocking<Unit> {
+        repo(source).setFavorite(song("a"), true)
+        repo(source).setFavorite(song("b"), true)
+        val older = backup(source).export()
+        clock.now += 1_000
+        repo(target).setFavorite(song("a").copy(artistId = "UCa", albumId = "MPREb_a"), true)
+        clock.now += 1_000
+        // A newer backup row without ids replaces the title but not the ids.
+        repo(source).recordPlay(song("b").copy(title = "Newer"))
+        repo(target).setFavorite(song("b").copy(artistId = "UCb", albumId = "MPREb_b"), true)
+        clock.now += 1_000
+        repo(source).recordPlay(song("b").copy(title = "Newest"))
+        val newer = backup(source).export()
+
+        backup(target).import(older)
+        backup(target).import(newer)
+        val songs = repo(target).getSongs(listOf("a", "b"))
+        assertEquals("UCa" to "MPREb_a", songs.getValue("a").let { it.artistId to it.albumId })
+        assertEquals("Newest", songs.getValue("b").title)
+        assertEquals("UCb" to "MPREb_b", songs.getValue("b").let { it.artistId to it.albumId })
+    }
+
+    @Test
+    fun `malformed ids in a backup are dropped`() = runBlocking<Unit> {
+        val text = """
+            {"format": "plak-library", "version": 1,
+             "songs": [{"videoId": "a", "title": "T", "artists": "A", "artistId": "UC bad/id", "albumId": "MPREb_ok",
+                        "updatedAt": 5},
+                       {"videoId": "b", "title": "T", "artists": "A", "artistId": "", "albumId": "${"x".repeat(129)}",
+                        "updatedAt": 5}],
+             "favorites": [{"videoId": "a", "likedAt": 7}, {"videoId": "b", "likedAt": 8}]}
+        """.trimIndent()
+        backup(target).import(text)
+        val songs = repo(target).getSongs(listOf("a", "b"))
+        assertEquals(null to "MPREb_ok", songs.getValue("a").let { it.artistId to it.albumId })
+        assertEquals(null to null, songs.getValue("b").let { it.artistId to it.albumId })
     }
 
     @Test
