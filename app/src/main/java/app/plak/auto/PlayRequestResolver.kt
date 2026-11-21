@@ -21,9 +21,10 @@ data class PlayRequest(
  *
  * - Items that are plain video ids (or carry a URI) pass through unchanged; that is how our own
  *   UI talks to the service and its behaviour must not change.
- * - A single song from a browse folder expands to the whole folder, in the order the car shows
- *   it (the order chosen on the phone), starting at that song.
- * - A single folder plays the folder from its start.
+ * - A single song from a browse folder expands to the folder's songs, in the order the car shows
+ *   them (the order chosen on the phone; the service's order in a catalog folder), starting at
+ *   that song.
+ * - A single folder (a playlist, an album, recently played) plays its songs from the start.
  * - A search result plays that one song (autoplay continues with similar ones).
  * - A voice request with a query plays the best search result; without a query it resumes the
  *   saved queue, else plays the liked songs shuffled, else the recently played ones.
@@ -32,6 +33,11 @@ data class PlayRequest(
  */
 class PlayRequestResolver(
     private val library: CarLibrary,
+    /**
+     * The songs of a catalog folder as the car shows them (from memory when the car loaded it
+     * recently); should throw an [IOException] when they cannot be loaded.
+     */
+    private val catalogSongs: suspend (BrowseId.CatalogFolder) -> List<Song>,
     /** Song search; should throw an [IOException] on network failure and time out by itself. */
     private val search: suspend (String) -> List<Song>,
     private val savedQueue: suspend () -> SavedQueue?,
@@ -102,13 +108,13 @@ class PlayRequestResolver(
                     ?: return Result.Failed(Reason.NothingHere)
                 songs(listOf(song), 0, "song from ${folderName(id.folder)}")
             }
-            is BrowseId.SongFolder -> {
-                val songs = library.songsOf(id)
+            is BrowseId.SongContainer -> {
+                val songs = songsOf(id)
                 if (songs.isEmpty()) Result.Failed(Reason.NothingHere)
                 else songs(songs, 0, "${folderName(id)} (${songs.size} songs)")
             }
             is BrowseId.SearchSong -> songs(listOf(id.song), 0, "search result")
-            BrowseId.Root, BrowseId.Playlists, null -> Result.Failed(Reason.NothingHere)
+            BrowseId.Root, BrowseId.Playlists, BrowseId.Explore, null -> Result.Failed(Reason.NothingHere)
         }
     }
 
@@ -133,7 +139,7 @@ class PlayRequestResolver(
         }
         return when (val id = BrowseId.parse(request.mediaId)) {
             is BrowseId.FolderSong -> listOfNotNull(findInFolder(id)?.let { (songs, i) -> Entry.FromSong(songs[i]) })
-            is BrowseId.SongFolder -> library.songsOf(id).map { Entry.FromSong(it) }
+            is BrowseId.SongContainer -> songsOf(id).map { Entry.FromSong(it) }
             is BrowseId.SearchSong -> listOf(Entry.FromSong(id.song))
             else -> emptyList()
         }
@@ -156,16 +162,21 @@ class PlayRequestResolver(
     }
 
     private suspend fun playFolderAt(id: BrowseId.FolderSong): Result {
-        val songs = library.songsOf(id.folder)
+        val songs = songsOf(id.folder)
         if (songs.isEmpty()) return Result.Failed(Reason.NothingHere)
         val index = indexIn(songs, id) ?: id.index.coerceIn(0, songs.lastIndex)
         return songs(songs, index, "${folderName(id.folder)} from #$index (${songs.size} songs)")
     }
 
     private suspend fun findInFolder(id: BrowseId.FolderSong): Pair<List<Song>, Int>? {
-        val songs = library.songsOf(id.folder)
+        val songs = songsOf(id.folder)
         val index = indexIn(songs, id) ?: return null
         return songs to index
+    }
+
+    private suspend fun songsOf(folder: BrowseId.SongContainer): List<Song> = when (folder) {
+        is BrowseId.SongFolder -> library.songsOf(folder)
+        is BrowseId.CatalogFolder -> catalogSongs(folder)
     }
 
     private fun songs(songs: List<Song>, startIndex: Int, description: String) =
@@ -186,11 +197,10 @@ class PlayRequestResolver(
         /** A voice or "play something" request: a query, or nothing at all to identify an item. */
         private fun PlayRequest.isVoice() = searchQuery != null || (mediaId.isEmpty() && !hasUri)
 
-        private fun folderName(folder: BrowseId.SongFolder) = when (folder) {
-            BrowseId.Recent -> "recently played"
-            BrowseId.Liked -> "liked songs"
-            BrowseId.Downloads -> "downloads"
+        /** For the event log: a catalog folder is named by its kind only. */
+        private fun folderName(folder: BrowseId.SongContainer) = when (folder) {
             is BrowseId.Playlist -> "playlist ${folder.playlistId}"
+            else -> folder.kind
         }
     }
 }

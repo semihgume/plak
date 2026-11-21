@@ -225,6 +225,7 @@
     <string name="auto_error_library_empty">Henüz çalınacak bir şey yok. Önce telefonda bir şarkı çalın.</string>
     <string name="auto_error_nothing_here">Burada çalınacak bir şey yok</string>
     <string name="auto_error_failed">Çalma başlatılamadı</string>
+    <string name="auto_error_load_failed">Bu liste yüklenemedi</string>
     <!-- İndirilenler ve depolama -->
     <string name="downloads">İndirilenler</string>
     <string name="download">İndir</string>

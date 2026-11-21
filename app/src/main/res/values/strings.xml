@@ -227,6 +227,7 @@
     <string name="auto_error_library_empty">Nothing to play yet. Play a song on your phone first.</string>
     <string name="auto_error_nothing_here">Nothing to play here</string>
     <string name="auto_error_failed">Couldn’t start playback</string>
+    <string name="auto_error_load_failed">Couldn’t load this list</string>
     <!-- Downloads and storage -->
     <string name="downloads">Downloads</string>
     <string name="download">Download</string>

@@ -26,8 +26,20 @@ class PlayRequestResolverTest {
     private val searches = mutableListOf<String>()
     private var saved: SavedQueue? = null
 
+    /** What each catalog folder shows; a folder that is absent fails like a network error. */
+    private val catalogFolders = mutableMapOf<BrowseId.CatalogFolder, List<Song>>(
+        BrowseId.Album("MPREb_x") to listOf(testSong(60), testSong(61), testSong(62)),
+        BrowseId.ServicePlaylist("PLx") to listOf(testSong(70), testSong(71)),
+        // A shelf mixing albums and songs lists its songs only.
+        BrowseId.HomeShelf(1) to listOf(testSong(80), testSong(81)),
+        BrowseId.Artist("UCx") to listOf(testSong(90)),
+        BrowseId.Album("MPREb_empty") to emptyList(),
+    )
+    private val catalogLoads = mutableListOf<BrowseId.CatalogFolder>()
+
     private val resolver = PlayRequestResolver(
         library,
+        catalogSongs = { folder -> catalogLoads += folder; catalogFolders[folder] ?: throw NetworkException("offline") },
         search = { q -> searches += q; searchError?.let { throw it }; searchResults },
         savedQueue = { saved },
         shuffle = { it.reversed() },
@@ -201,6 +213,82 @@ class PlayRequestResolverTest {
         assertEquals(listOf(vid(12), vid(11), vid(10)), r.videoIds())
         assertEquals(vid(10), r.videoIds()[r.startIndex])
         assertEquals(listOf(vid(10)), resolve(PlayRequest(id), expand = false).items().videoIds())
+    }
+
+    @Test
+    fun songOfACatalogFolderPlaysTheFolderSongsFromThatSong() {
+        val album = resolve(PlayRequest(BrowseId.FolderSong(BrowseId.Album("MPREb_x"), 1, vid(61)).id)).items()
+        assertEquals(listOf(vid(60), vid(61), vid(62)), album.videoIds())
+        assertEquals(1, album.startIndex)
+        val shelf = resolve(PlayRequest(BrowseId.FolderSong(BrowseId.HomeShelf(1), 1, vid(81)).id)).items()
+        assertEquals(listOf(vid(80), vid(81)), shelf.videoIds())
+        assertEquals(1, shelf.startIndex)
+        val artist = resolve(PlayRequest(BrowseId.FolderSong(BrowseId.Artist("UCx"), 0, vid(90)).id)).items()
+        assertEquals(listOf(vid(90)), artist.videoIds())
+        val playlist = resolve(PlayRequest(BrowseId.FolderSong(BrowseId.ServicePlaylist("PLx"), 0, vid(70)).id)).items()
+        assertEquals(listOf(vid(70), vid(71)), playlist.videoIds())
+        assertTrue(searches.isEmpty())
+        assertEquals(0, library.statsReads)
+    }
+
+    @Test
+    fun albumAndServicePlaylistPlayFromTheirStart() {
+        val album = resolve(PlayRequest(BrowseId.Album("MPREb_x").id)).items()
+        assertEquals(listOf(vid(60), vid(61), vid(62)), album.videoIds())
+        assertEquals(0, album.startIndex)
+        assertEquals(listOf(vid(70), vid(71)), resolve(PlayRequest(BrowseId.ServicePlaylist("PLx").id)).items().videoIds())
+        assertEquals(Result.Failed(Reason.NothingHere), resolve(PlayRequest(BrowseId.Album("MPREb_empty").id)))
+        assertEquals(Result.Failed(Reason.NothingHere), resolve(PlayRequest(BrowseId.Explore.id)))
+        assertEquals(Result.Failed(Reason.NothingHere), resolve(PlayRequest("plak:album/bad id")))
+    }
+
+    @Test
+    fun recentlyPlayedTilePlaysTheHistoryFromItsStart() {
+        val r = resolve(PlayRequest(BrowseId.Recent.id)).items()
+        assertEquals((1..5).map(::vid), r.videoIds())
+        assertEquals(0, r.startIndex)
+    }
+
+    @Test
+    fun catalogSongThatLeftTheFolderPlaysTheFolderNearWhereItWas() {
+        // The home page was loaded again after the process died: the shelf is another one now.
+        val r = resolve(PlayRequest(BrowseId.FolderSong(BrowseId.HomeShelf(1), 5, vid(99)).id)).items()
+        assertEquals(listOf(vid(80), vid(81)), r.videoIds())
+        assertEquals(1, r.startIndex)
+    }
+
+    @Test
+    fun addingASongOfACatalogFolderAddsOnlyThatSong() {
+        val r = resolve(PlayRequest(BrowseId.FolderSong(BrowseId.Album("MPREb_x"), 2, vid(62)).id), expand = false).items()
+        assertEquals(listOf(vid(62)), r.videoIds())
+    }
+
+    @Test
+    fun catalogFolderThatCannotBeLoadedFailsAsNoConnection() {
+        assertEquals(Result.Failed(Reason.Network), resolve(PlayRequest(BrowseId.Album("MPREb_gone").id)))
+        assertEquals(Result.Failed(Reason.Network), resolve(PlayRequest(BrowseId.FolderSong(BrowseId.Artist("UCgone"), 0, vid(1)).id)))
+        assertEquals(Result.Failed(Reason.Network), resolve(PlayRequest(BrowseId.Album("MPREb_gone").id), expand = false))
+    }
+
+    @Test
+    fun severalItemsMayMixLibraryAndCatalog() {
+        val r = resolve(
+            PlayRequest(BrowseId.Album("MPREb_x").id),
+            PlayRequest(BrowseId.FolderSong(BrowseId.ServicePlaylist("PLx"), 1, vid(71)).id),
+            PlayRequest(BrowseId.FolderSong(BrowseId.Liked, 0, vid(10)).id),
+            startIndex = 1,
+        ).items()
+        assertEquals(listOf(vid(60), vid(61), vid(62), vid(71), vid(10)), r.videoIds())
+        assertEquals(3, r.startIndex)
+    }
+
+    @Test
+    fun voiceRequestsNeverReadTheCatalogFolders() {
+        resolve(PlayRequest("", searchQuery = "daft punk"))
+        saved = null
+        resolve(PlayRequest("", searchQuery = ""))
+        assertTrue(catalogLoads.isEmpty())
+        assertEquals(listOf("daft punk"), searches)
     }
 
     @Test

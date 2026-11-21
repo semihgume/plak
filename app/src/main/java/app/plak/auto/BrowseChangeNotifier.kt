@@ -28,6 +28,11 @@ import kotlinx.coroutines.launch
  * value of each flow is the state the car already loaded and is skipped. A new order chosen on
  * the phone for a list reloads that folder only.
  *
+ * The Playlists folder holds the recently played tile in front of the playlists
+ * ([PLAYLISTS_LEADING_TILES]): its item count includes it, and it is reloaded when the history
+ * becomes empty or stops being empty (the tile can be played only when it has songs). Catalog
+ * folders are not watched.
+ *
  * [notify] gets the folder id and its new item count; it runs in [scope] (main thread).
  */
 class BrowseChangeNotifier(
@@ -57,7 +62,7 @@ class BrowseChangeNotifier(
         collector = scope.launch {
             try {
                 merge(
-                    recentlyPlayed.drop(1).map { mapOf(BrowseId.Recent.id to it.size) },
+                    recentChanges(),
                     liked.drop(1).map { mapOf(BrowseId.Liked.id to it.size) },
                     downloaded.drop(1).map { mapOf(BrowseId.Downloads.id to it.size) },
                     playlistChanges(),
@@ -78,6 +83,21 @@ class BrowseChangeNotifier(
         pending.clear()
     }
 
+    /** The recently played folder; the Playlists folder too when the history became empty or not. */
+    private fun recentChanges(): Flow<Map<String, Int>> {
+        var wasEmpty: Boolean? = null
+        return recentlyPlayed.map { now ->
+            val before = wasEmpty
+            wasEmpty = now.isEmpty()
+            when {
+                // The state the car already loaded.
+                before == null -> emptyMap()
+                before == now.isEmpty() -> mapOf(BrowseId.Recent.id to now.size)
+                else -> mapOf(BrowseId.Recent.id to now.size, BrowseId.Playlists.id to playlistsFolderSize())
+            }
+        }
+    }
+
     /** The playlist folder plus every playlist that exists now or existed before the change. */
     private fun playlistChanges(): Flow<Map<String, Int>> {
         var previous: List<PlaylistSummary>? = null
@@ -87,7 +107,7 @@ class BrowseChangeNotifier(
             knownPlaylists.value = now
             if (before == null) return@map null
             val changes = LinkedHashMap<String, Int>()
-            changes[BrowseId.Playlists.id] = now.size
+            changes[BrowseId.Playlists.id] = now.size + PLAYLISTS_LEADING_TILES
             before.forEach { changes[BrowseId.Playlist(it.id).id] = 0 }
             now.forEach { changes[BrowseId.Playlist(it.id).id] = it.songCount }
             changes
@@ -103,7 +123,7 @@ class BrowseChangeNotifier(
         songSort(SongListId.Recent).drop(1).map { mapOf(BrowseId.Recent.id to recentlyPlayed.first().size) },
         songSort(SongListId.Liked).drop(1).map { mapOf(BrowseId.Liked.id to liked.first().size) },
         songSort(SongListId.Downloads).drop(1).map { mapOf(BrowseId.Downloads.id to downloaded.first().size) },
-        playlistSort.drop(1).map { mapOf(BrowseId.Playlists.id to (knownPlaylists.value ?: playlists.first()).size) },
+        playlistSort.drop(1).map { mapOf(BrowseId.Playlists.id to playlistsFolderSize()) },
         knownPlaylists.filterNotNull().flatMapLatest { now ->
             now.map { playlist ->
                 songSort(SongListId.Playlist(playlist.id)).drop(1)
@@ -111,6 +131,10 @@ class BrowseChangeNotifier(
             }.merge()
         },
     )
+
+    /** The Playlists folder's item count: the leading tiles and the playlists. */
+    private suspend fun playlistsFolderSize() =
+        (knownPlaylists.value ?: playlists.first()).size + PLAYLISTS_LEADING_TILES
 
     private fun add(changes: Map<String, Int>) {
         if (changes.isEmpty()) return

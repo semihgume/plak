@@ -75,10 +75,30 @@ class BrowseChangeNotifierTest {
         runBlocking { delay(50) }
         playlists.value = listOf(summary(8, 2))
         awaitNotified(3)
+        // The Playlists folder holds the recently played tile and one playlist.
         assertEquals(
-            setOf(BrowseId.Playlists.id to 1, BrowseId.Playlist(7).id to 0, BrowseId.Playlist(8).id to 2),
+            setOf(BrowseId.Playlists.id to 2, BrowseId.Playlist(7).id to 0, BrowseId.Playlist(8).id to 2),
             notified.toSet(),
         )
+    }
+
+    @Test
+    fun historyBecomingEmptyOrNotReloadsThePlaylistsFolderToo() {
+        notifier.start()
+        runBlocking { delay(50) }
+        // More history: only the recently played folder.
+        recent.value = listOf(testSong(1), testSong(2))
+        awaitNotified(1)
+        assertEquals(listOf(BrowseId.Recent.id to 2), notified.toList())
+        notified.clear()
+        // The history was cleared: the tile in the Playlists folder can no longer be played.
+        recent.value = emptyList()
+        awaitNotified(2)
+        assertEquals(setOf(BrowseId.Recent.id to 0, BrowseId.Playlists.id to 2), notified.toSet())
+        notified.clear()
+        recent.value = listOf(testSong(3))
+        awaitNotified(2)
+        assertEquals(setOf(BrowseId.Recent.id to 1, BrowseId.Playlists.id to 2), notified.toSet())
     }
 
     @Test
@@ -110,7 +130,7 @@ class BrowseChangeNotifierTest {
             listOf(
                 BrowseId.Liked.id to 0,
                 BrowseId.Playlist(7).id to 1,
-                BrowseId.Playlists.id to 1,
+                BrowseId.Playlists.id to 2,
                 BrowseId.Downloads.id to 1,
                 BrowseId.Recent.id to 1,
             ),

@@ -30,8 +30,9 @@ import java.util.concurrent.Executor
 
 /**
  * The media library session's callback: who may connect ([ControllerPolicy]), the browse tree
- * ([BrowseTree]), search, what a play request means ([PlayRequestResolver]), the like button
- * and playback resumption. Everything slow runs in [scope] off the main thread; every callback
+ * ([BrowseTree]), search (songs from [SongSearch], then albums, artists and playlists from
+ * [CatalogSearch]), what a play request means ([PlayRequestResolver]), the like button and
+ * playback resumption. Everything slow runs in [scope] off the main thread; every callback
  * returns a future that completes, with an error result rather than an exception where Media3
  * allows one.
  */
@@ -42,6 +43,7 @@ class LibrarySessionCallback(
     private val tree: BrowseTree,
     private val resolver: PlayRequestResolver,
     private val search: SongSearch,
+    private val catalogSearch: CatalogSearch,
     private val persistence: QueuePersistence,
     private val likeButton: LikeButton,
     private val messages: Messages,
@@ -55,6 +57,8 @@ class LibrarySessionCallback(
         val libraryEmpty: String,
         val nothingHere: String,
         val failed: String,
+        /** A list (a catalog folder) could not be loaded for another reason than the connection. */
+        val loadFailed: String,
         val noResults: (String) -> String,
     )
 
@@ -109,7 +113,7 @@ class LibrarySessionCallback(
         session: MediaLibrarySession,
         browser: MediaSession.ControllerInfo,
         mediaId: String,
-    ): ListenableFuture<LibraryResult<MediaItem>> = libraryCall("item") {
+    ): ListenableFuture<LibraryResult<MediaItem>> = libraryCall("item", mediaId) {
         tree.item(mediaId)?.let { LibraryResult.ofItem(it, null) } ?: LibraryResult.ofError(SessionError(SessionError.ERROR_BAD_VALUE, messages.nothingHere))
     }
 
@@ -120,7 +124,7 @@ class LibrarySessionCallback(
         page: Int,
         pageSize: Int,
         params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = libraryCall("children") {
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = libraryCall("children", parentId) {
         val children = tree.children(parentId, page, pageSize, rootChildrenLimit)
         if (children == null) {
             AppLog.w(TAG, "children of an unknown folder requested by ${browser.packageName}")
@@ -138,12 +142,14 @@ class LibrarySessionCallback(
         query: String,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<Void>> {
-        val results = search.start(query)
+        val songs = search.start(query)
+        // Started together with the songs; never fails, and waits for no kind longer than its timeout.
+        val more = catalogSearch.start(query)
         scope.launch {
             // A failed search is announced too (with no items): the car then asks for the
             // results and gets the error from onGetSearchResult instead of waiting forever.
             val count = try {
-                results.await().size
+                songs.await().size + more.await().size
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -167,8 +173,9 @@ class LibrarySessionCallback(
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.launchFuture {
         try {
-            val songs = search.start(query).await()
-            LibraryResult.ofItemList(tree.searchResults(songs).page(page, pageSize), params)
+            val songs = search.start(query)
+            val more = catalogSearch.start(query)
+            LibraryResult.ofItemList(tree.searchResults(songs.await(), more.await()).page(page, pageSize), params)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -300,16 +307,29 @@ class LibrarySessionCallback(
         is PlayRequestResolver.Reason.Unexpected -> "unexpected error"
     }
 
-    /** Runs a library read in [scope]; any failure becomes an error result instead of a failed future. */
-    private fun <T : Any> libraryCall(what: String, block: suspend () -> LibraryResult<T>): ListenableFuture<LibraryResult<T>> =
+    /**
+     * Runs a browse request for [id] in [scope]; any failure becomes an error result instead of a
+     * failed future. A catalog folder that cannot be loaded says why in the car (no connection or
+     * could not load) and is logged by kind only, without ids or titles.
+     */
+    private fun <T : Any> libraryCall(what: String, id: String, block: suspend () -> LibraryResult<T>): ListenableFuture<LibraryResult<T>> =
         scope.launchFuture<LibraryResult<T>> {
             try {
                 block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AppLog.e(TAG, "library $what request failed", e)
-                LibraryResult.ofError<T>(SessionError(SessionError.ERROR_UNKNOWN, messages.failed))
+                val parsed = BrowseId.parse(id)
+                if (parsed != null && parsed.isCatalog) {
+                    AppLog.w(TAG, "catalog $what request failed (${parsed.kind}): ${e.javaClass.simpleName}")
+                    when (LoadFailure.of(e)) {
+                        LoadFailure.NO_CONNECTION -> LibraryResult.ofError<T>(SessionError(SessionError.ERROR_IO, messages.noConnection))
+                        LoadFailure.FAILED -> LibraryResult.ofError<T>(SessionError(SessionError.ERROR_UNKNOWN, messages.loadFailed))
+                    }
+                } else {
+                    AppLog.e(TAG, "library $what request failed", e)
+                    LibraryResult.ofError<T>(SessionError(SessionError.ERROR_UNKNOWN, messages.failed))
+                }
             }
         }
 

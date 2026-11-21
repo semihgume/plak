@@ -32,8 +32,8 @@ import java.io.IOException
 /**
  * Everything the media library session needs for Android Auto (and other browsing controllers,
  * the assistant, Bluetooth), built in one place so [app.plak.playback.PlaybackService] stays thin:
- * the session's [player] wrapper, the [callback], the like button and the browse change
- * notifications. Main thread only.
+ * the session's [player] wrapper, the [callback] with the library and the catalog behind it, the
+ * like button and the browse change notifications. Main thread only.
  */
 @UnstableApi
 class AutoSupport(
@@ -59,6 +59,12 @@ class AutoSupport(
         searchWithTimeout(container.innerTube, query)
     }
 
+    private val catalog = CarCatalog.of(container.innerTube, log = { note -> AppLog.w(TAG, note) })
+    private val catalogFolders = CatalogFolders(catalog, scope, SystemClock::elapsedRealtime, log = { note -> AppLog.w(TAG, note) })
+    private val catalogSearch = CatalogSearch(scope, SystemClock::elapsedRealtime, catalog::search) { kind, error ->
+        AppLog.w(TAG, "car search: $kind left out (${error?.javaClass?.simpleName ?: "timed out"})")
+    }
+
     private val likeButton = LikeButton(
         player = exoPlayer,
         favoriteIds = container.library.favoriteIds(),
@@ -69,11 +75,17 @@ class AutoSupport(
 
     private val tree = BrowseTree(
         library = library,
+        catalog = catalogFolders,
         labels = BrowseTree.Labels(
             recentlyPlayed = res.getString(R.string.recently_played),
             liked = res.getString(R.string.liked_songs),
             playlists = res.getString(R.string.playlists),
             downloads = res.getString(R.string.downloads),
+            explore = res.getString(R.string.tab_explore),
+            songsGroup = res.getString(R.string.search_tab_songs),
+            albumsGroup = res.getString(R.string.search_tab_albums),
+            artistsGroup = res.getString(R.string.search_tab_artists),
+            playlistsGroup = res.getString(R.string.search_tab_playlists),
             songCount = { n -> res.getQuantityString(R.plurals.song_count, n, n) },
         ),
         artworkUri = { url -> ArtworkUris.contentUri(artworkAuthority(context), url)?.toUri() },
@@ -82,6 +94,7 @@ class AutoSupport(
             liked = resourceUri(context, R.drawable.ic_auto_favorite),
             playlists = resourceUri(context, R.drawable.ic_auto_playlists),
             downloads = resourceUri(context, R.drawable.ic_auto_downloads),
+            explore = resourceUri(context, R.drawable.ic_auto_explore),
             emptyPlaylist = resourceUri(context, R.drawable.ic_auto_music_note),
         ),
     )
@@ -90,8 +103,14 @@ class AutoSupport(
         ownPackage = context.packageName,
         isSystemApp = { packageName -> isSystemApp(context, packageName) },
         tree = tree,
-        resolver = PlayRequestResolver(library, search = search::search, savedQueue = { persistence.load().await() }),
+        resolver = PlayRequestResolver(
+            library,
+            catalogSongs = catalogFolders::songsOf,
+            search = search::search,
+            savedQueue = { persistence.load().await() },
+        ),
         search = search,
+        catalogSearch = catalogSearch,
         persistence = persistence,
         likeButton = likeButton,
         messages = LibrarySessionCallback.Messages(
@@ -99,6 +118,7 @@ class AutoSupport(
             libraryEmpty = res.getString(R.string.auto_error_library_empty),
             nothingHere = res.getString(R.string.auto_error_nothing_here),
             failed = res.getString(R.string.auto_error_failed),
+            loadFailed = res.getString(R.string.auto_error_load_failed),
             noResults = { query -> res.getString(R.string.search_empty, query) },
         ),
         scope = scope,

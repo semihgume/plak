@@ -2,7 +2,10 @@ package app.plak.auto
 
 import android.net.Uri
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaConstants
+import app.plak.innertube.NetworkException
+import app.plak.innertube.Shelf
 import app.plak.library.PlayStats
 import app.plak.sorting.PlaylistSort
 import app.plak.sorting.PlaylistSortKey
@@ -14,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,32 +30,67 @@ class BrowseTreeTest {
         lists = mapOf(7L to ("Araba" to listOf(testSong(20), testSong(21))), 8L to ("Boş" to emptyList())),
         downloads = listOf(testSong(30), testSong(31)),
     )
+    private val catalog = FakeCarCatalog()
+    private var now = 0L
+    private val folders = CatalogFolders(catalog, unconfinedScope(), clock = { now })
     private val tree = BrowseTree(
         library,
-        BrowseTree.Labels("Recently played", "Liked songs", "Playlists", "Downloads") { "$it songs" },
+        folders,
+        BrowseTree.Labels(
+            "Recently played", "Liked songs", "Playlists", "Downloads", "Explore",
+            songsGroup = "Songs", albumsGroup = "Albums", artistsGroup = "Artists", playlistsGroup = "Lists",
+        ) { "$it songs" },
         artworkUri = { url -> ArtworkUris.contentUri("app.plak.artwork", url)?.let(Uri::parse) },
-        icons = BrowseTree.Icons(null, null, null, null, Uri.parse("android.resource://app.plak/drawable/note")),
+        icons = BrowseTree.Icons(
+            recent = Uri.parse("android.resource://app.plak/drawable/history"),
+            liked = null,
+            playlists = null,
+            downloads = null,
+            explore = Uri.parse("android.resource://app.plak/drawable/explore"),
+            emptyPlaylist = Uri.parse("android.resource://app.plak/drawable/note"),
+        ),
     )
 
     private fun children(parent: BrowseId, page: Int = 0, pageSize: Int = Int.MAX_VALUE) =
         runBlocking { tree.children(parent.id, page, pageSize) }
 
+    private fun item(id: BrowseId) = runBlocking { tree.item(id.id) }
+
     private fun videoIds(folder: BrowseId.SongFolder) =
         children(folder)!!.map { (BrowseId.parse(it.mediaId) as BrowseId.FolderSong).videoId }
 
-    private fun playlistIds() = children(BrowseId.Playlists)!!.map { (BrowseId.parse(it.mediaId) as BrowseId.Playlist).playlistId }
+    /** The user's playlists in the Playlists tab, after the recently played tile. */
+    private fun playlistIds() = children(BrowseId.Playlists)!!.drop(1).map { (BrowseId.parse(it.mediaId) as BrowseId.Playlist).playlistId }
 
     private fun MediaItem.style(key: String) = mediaMetadata.extras?.getInt(key)
 
+    private fun MediaItem.group() = mediaMetadata.extras?.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE)
+
+    private fun MediaItem.isGridTile() =
+        style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM) == MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
+
+    private fun MediaItem.title() = mediaMetadata.title.toString()
+
+    /** A home page: songs and tiles mixed, an artist-only shelf, and a song shelf. */
+    private fun homePage() = listOf(
+        Shelf("Quick picks", listOf(testSong(1), albumItem(1), testSong(2), playlistItem(1))),
+        Shelf("Artists", listOf(artistItem(1), artistItem(2))),
+        Shelf("New songs", listOf(testSong(3))),
+    )
+
     @Test
-    fun rootHasFourBrowsableFolders() {
+    fun rootHasFourBrowsableFoldersExploreLast() {
         val root = children(BrowseId.Root)!!
-        assertEquals(listOf("Recently played", "Liked songs", "Playlists", "Downloads"), root.map { it.mediaMetadata.title.toString() })
-        assertEquals(listOf(BrowseId.Recent.id, BrowseId.Liked.id, BrowseId.Playlists.id, BrowseId.Downloads.id), root.map { it.mediaId })
+        assertEquals(listOf("Liked songs", "Playlists", "Downloads", "Explore"), root.map { it.title() })
+        assertEquals(listOf(BrowseId.Liked.id, BrowseId.Playlists.id, BrowseId.Downloads.id, BrowseId.Explore.id), root.map { it.mediaId })
         assertEquals(BrowseTree.ROOT_CHILDREN, root.size)
         assertTrue(root.all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false })
+        assertEquals("explore", root[3].mediaMetadata.artworkUri?.lastPathSegment)
         assertEquals(2, runBlocking { tree.children(BrowseId.Root.id, 0, 10, rootLimit = 2) }!!.size)
         assertEquals(BrowseId.Root.id, tree.root().mediaId)
+        assertEquals("Explore", item(BrowseId.Explore)!!.title())
+        // Listing the tabs costs no catalog request.
+        assertEquals(emptyList<String>(), catalog.calls)
     }
 
     @Test
@@ -60,14 +99,38 @@ class BrowseTreeTest {
         assertEquals(60, recent.size)
         val first = recent[0]
         assertEquals(BrowseId.FolderSong(BrowseId.Recent, 0, vid(1)).id, first.mediaId)
-        assertEquals("Song 1", first.mediaMetadata.title.toString())
+        assertEquals("Song 1", first.title())
         assertEquals("Artist 1", first.mediaMetadata.artist.toString())
         assertEquals(true, first.mediaMetadata.isPlayable)
         assertEquals("content", first.mediaMetadata.artworkUri?.scheme)
-        val folder = children(BrowseId.Root)!!.first { it.mediaId == BrowseId.Recent.id }
+        val folder = children(BrowseId.Root)!!.first { it.mediaId == BrowseId.Liked.id }
         assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM, folder.style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE))
         val playlists = children(BrowseId.Root)!!.first { it.mediaId == BrowseId.Playlists.id }
         assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, playlists.style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE))
+    }
+
+    @Test
+    fun recentlyPlayedIsTheFirstTileOfThePlaylistsTab() {
+        val lists = children(BrowseId.Playlists)!!
+        assertEquals(listOf(BrowseId.Recent.id, BrowseId.Playlist(7).id, BrowseId.Playlist(8).id), lists.map { it.mediaId })
+        val recent = lists[0]
+        assertEquals("Recently played", recent.title())
+        assertEquals("history", recent.mediaMetadata.artworkUri?.lastPathSegment)
+        assertEquals(true, recent.mediaMetadata.isBrowsable)
+        assertEquals(true, recent.mediaMetadata.isPlayable)
+        // A grid tile like the playlists next to it; its own songs are a list.
+        assertTrue(recent.isGridTile())
+        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM, recent.style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE))
+        assertEquals(60, children(BrowseId.Recent)!!.size)
+        assertEquals(BrowseId.Recent.id, item(BrowseId.Recent)!!.mediaId)
+        // The item count the change notifications give for the Playlists folder.
+        assertEquals(library.lists.size + PLAYLISTS_LEADING_TILES, lists.size)
+        assertEquals(listOf(BrowseId.Recent.id), children(BrowseId.Playlists, page = 0, pageSize = 1)!!.map { it.mediaId })
+
+        library.recent = emptyList()
+        assertEquals(false, children(BrowseId.Playlists)!![0].mediaMetadata.isPlayable)
+        assertEquals(false, item(BrowseId.Recent)!!.mediaMetadata.isPlayable)
+        assertEquals(0, children(BrowseId.Recent)!!.size)
     }
 
     @Test
@@ -84,13 +147,13 @@ class BrowseTreeTest {
     fun playlistsAreBrowsableAndPlayableWhenNotEmpty() {
         val lists = children(BrowseId.Playlists)!!
         val araba = lists.first { it.mediaId == BrowseId.Playlist(7).id }
-        assertEquals("Araba", araba.mediaMetadata.title.toString())
+        assertEquals("Araba", araba.title())
         assertEquals("2 songs", araba.mediaMetadata.subtitle.toString())
         assertEquals(true, araba.mediaMetadata.isBrowsable)
         assertEquals(true, araba.mediaMetadata.isPlayable)
         assertEquals("content", araba.mediaMetadata.artworkUri?.scheme)
         // Browsable and playable: without its own hint Android Auto draws it as a list row.
-        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, araba.style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM))
+        assertTrue(araba.isGridTile())
         assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM, araba.style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE))
         val empty = lists.first { it.mediaId == BrowseId.Playlist(8).id }
         assertEquals(false, empty.mediaMetadata.isPlayable)
@@ -104,8 +167,8 @@ class BrowseTreeTest {
         assertEquals(listOf(BrowseId.FolderSong(BrowseId.Downloads, 0, vid(30)).id, BrowseId.FolderSong(BrowseId.Downloads, 1, vid(31)).id), downloads.map { it.mediaId })
         assertTrue(downloads.all { it.mediaMetadata.isPlayable == true && it.mediaMetadata.isBrowsable == false })
         assertEquals(listOf(vid(31)), children(BrowseId.Downloads, page = 1, pageSize = 1)!!.map { (BrowseId.parse(it.mediaId) as BrowseId.FolderSong).videoId })
-        val folder = runBlocking { tree.item(BrowseId.Downloads.id) }!!
-        assertEquals("Downloads", folder.mediaMetadata.title.toString())
+        val folder = item(BrowseId.Downloads)!!
+        assertEquals("Downloads", folder.title())
         assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM, folder.style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE))
         library.downloads = emptyList()
         assertEquals(0, children(BrowseId.Downloads)!!.size)
@@ -118,6 +181,7 @@ class BrowseTreeTest {
         assertEquals(0, children(BrowseId.Playlist(99))!!.size)
         assertNull(runBlocking { tree.children("plak:nonsense", 0, 10) })
         assertNull(runBlocking { tree.children(vid(1), 0, 10) })
+        assertNull(runBlocking { tree.children("plak:album/bad id", 0, 10) })
     }
 
     @Test
@@ -126,7 +190,7 @@ class BrowseTreeTest {
         assertEquals(true, tree.item(BrowseId.Playlist(7).id)!!.mediaMetadata.isBrowsable)
         assertNull(tree.item(BrowseId.Playlist(99).id))
         assertNotNull(tree.item(BrowseId.FolderSong(BrowseId.Playlist(7), 1, vid(21)).id))
-        assertEquals("Song 40", tree.item(BrowseId.SearchSong(testSong(40)).id)!!.mediaMetadata.title.toString())
+        assertEquals("Song 40", tree.item(BrowseId.SearchSong(testSong(40)).id)!!.title())
         assertNull(tree.item("plak:nonsense"))
     }
 
@@ -134,6 +198,181 @@ class BrowseTreeTest {
     fun searchResultsCarryTheirSong() {
         val items = tree.searchResults(listOf(testSong(1), testSong(2)))
         assertEquals(BrowseId.SearchSong(testSong(2)), BrowseId.parse(items[1].mediaId))
+        assertEquals(listOf("Songs", "Songs"), items.map { it.group() })
+    }
+
+    @Test
+    fun searchResultsGroupSongsAlbumsArtistsAndPlaylistsInThatOrder() {
+        val more = CatalogSearch.Results(listOf(albumItem(1), albumItem(2)), listOf(artistItem(1)), listOf(playlistItem(1)))
+        val items = tree.searchResults(listOf(testSong(1)), more)
+        assertEquals(
+            listOf(
+                BrowseId.SearchSong(testSong(1)).id,
+                BrowseId.Album(albumItem(1).browseId).id,
+                BrowseId.Album(albumItem(2).browseId).id,
+                BrowseId.Artist(artistItem(1).browseId).id,
+                BrowseId.ServicePlaylist(playlistItem(1).playlistId).id,
+            ),
+            items.map { it.mediaId },
+        )
+        assertEquals(listOf("Songs", "Albums", "Albums", "Artists", "Lists"), items.map { it.group() })
+        // Songs as list rows, the rest as grid tiles with their cover.
+        assertEquals(listOf(false, true, true, true, true), items.map { it.isGridTile() })
+        assertTrue(items.all { it.mediaMetadata.artworkUri?.scheme == "content" })
+        assertEquals(listOf(true, true, true, false, true), items.map { it.mediaMetadata.isPlayable })
+        assertTrue(items.drop(1).all { it.mediaMetadata.isBrowsable == true })
+        assertEquals(MediaMetadata.MEDIA_TYPE_ALBUM, items[1].mediaMetadata.mediaType)
+        assertEquals(MediaMetadata.MEDIA_TYPE_ARTIST, items[3].mediaMetadata.mediaType)
+        assertEquals(MediaMetadata.MEDIA_TYPE_PLAYLIST, items[4].mediaMetadata.mediaType)
+        assertEquals("Artist 1", items[1].mediaMetadata.subtitle.toString())
+        // Every result id is one the tree answers again.
+        catalog.albums[albumItem(1).browseId] = songsContent("Album 1", 5, 6)
+        assertEquals(2, children(BrowseId.parse(items[1].mediaId)!!)!!.size)
+    }
+
+    @Test
+    fun exploreListsTheHomeShelvesAsFolders() {
+        catalog.home = ::homePage
+        val shelves = children(BrowseId.Explore)!!
+        assertEquals(listOf("Quick picks", "Artists", "New songs"), shelves.map { it.title() })
+        assertEquals((0..2).map { BrowseId.HomeShelf(it).id }, shelves.map { it.mediaId })
+        assertTrue(shelves.all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false })
+        // Each shelf shows the cover of its first item.
+        assertTrue(shelves.all { it.mediaMetadata.artworkUri?.scheme == "content" })
+        // Inside a shelf: songs as list rows, albums, artists and playlists as grid tiles.
+        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, shelves[0].style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE))
+        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM, shelves[0].style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE))
+        assertEquals("Artists", item(BrowseId.HomeShelf(1))!!.title())
+        assertEquals(listOf("home"), catalog.calls)
+    }
+
+    @Test
+    fun aShelfMixesPlayableSongsAndBrowsableTiles() {
+        catalog.home = ::homePage
+        val items = children(BrowseId.HomeShelf(0))!!
+        // The index in a song's id counts the songs only.
+        assertEquals(
+            listOf(
+                BrowseId.FolderSong(BrowseId.HomeShelf(0), 0, vid(1)).id,
+                BrowseId.Album(albumItem(1).browseId).id,
+                BrowseId.FolderSong(BrowseId.HomeShelf(0), 1, vid(2)).id,
+                BrowseId.ServicePlaylist(playlistItem(1).playlistId).id,
+            ),
+            items.map { it.mediaId },
+        )
+        assertEquals(listOf(true, true, true, true), items.map { it.mediaMetadata.isPlayable })
+        assertEquals(listOf(false, true, false, true), items.map { it.mediaMetadata.isBrowsable })
+        assertEquals(listOf(false, true, false, true), items.map { it.isGridTile() })
+        assertTrue(items.all { it.group() == null })
+        val artists = children(BrowseId.HomeShelf(1))!!
+        assertTrue(artists.all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false && it.isGridTile() })
+        assertEquals("Song 2", item(BrowseId.FolderSong(BrowseId.HomeShelf(0), 1, vid(2)))!!.title())
+        // All of it from the one home page in memory.
+        assertEquals(listOf("home"), catalog.calls)
+    }
+
+    @Test
+    fun aShelfPastTheEndOfTheHomePageIsAnEmptyFolder() {
+        catalog.home = ::homePage
+        assertEquals(0, children(BrowseId.HomeShelf(7))!!.size)
+        val shelf = item(BrowseId.HomeShelf(7))!!
+        assertEquals(true, shelf.mediaMetadata.isBrowsable)
+        assertEquals("Explore", shelf.title())
+        assertNull(item(BrowseId.FolderSong(BrowseId.HomeShelf(7), 0, vid(1))))
+    }
+
+    @Test
+    fun exploreShowsANewerHomePageOnlyOnItsFirstPageAfterTheAgeLimit() {
+        catalog.home = ::homePage
+        assertEquals(3, children(BrowseId.Explore)!!.size)
+        catalog.home = { listOf(Shelf("Other", listOf(testSong(9)))) }
+        now += CatalogFolders.HOME_MAX_AGE_MS + 1
+        // A later page, a shelf, a song: still the page the car shows.
+        assertEquals(listOf("Artists"), children(BrowseId.Explore, page = 1, pageSize = 1)!!.map { it.title() })
+        assertEquals("Song 3", children(BrowseId.HomeShelf(2))!![0].title())
+        assertEquals(listOf("home"), catalog.calls)
+        // The tab opened again: the new home page.
+        assertEquals(listOf("Other"), children(BrowseId.Explore)!!.map { it.title() })
+        assertEquals(0, children(BrowseId.HomeShelf(2))!!.size)
+        assertEquals(listOf("home", "home"), catalog.calls)
+    }
+
+    @Test
+    fun albumAndPlaylistFoldersListTheirSongsAndPlayAsAWhole() {
+        catalog.albums["MPREb_x"] = songsContent("Big Album", 1, 2, 3)
+        catalog.playlists["PLx"] = songsContent("Road Mix", 4, 5)
+        val album = children(BrowseId.Album("MPREb_x"))!!
+        assertEquals((0..2).map { BrowseId.FolderSong(BrowseId.Album("MPREb_x"), it, vid(it + 1)).id }, album.map { it.mediaId })
+        assertTrue(album.all { it.mediaMetadata.isPlayable == true && it.mediaMetadata.isBrowsable == false })
+        assertEquals(2, children(BrowseId.ServicePlaylist("PLx"))!!.size)
+        val albumItem = item(BrowseId.Album("MPREb_x"))!!
+        assertEquals("Big Album", albumItem.title())
+        assertEquals(true, albumItem.mediaMetadata.isPlayable)
+        assertTrue(albumItem.isGridTile())
+        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM, albumItem.style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE))
+        assertEquals("Road Mix", item(BrowseId.ServicePlaylist("PLx"))!!.title())
+        assertEquals("Song 3", item(BrowseId.FolderSong(BrowseId.Album("MPREb_x"), 2, vid(3)))!!.title())
+        // Subscribing (the item), paging and looking up a song: one load per folder.
+        assertEquals(listOf("album", "playlist"), catalog.calls)
+    }
+
+    @Test
+    fun artistFolderListsEveryShelfUnderItsTitle() {
+        catalog.artists["UCx"] = CatalogContent(
+            "Singer", null, null,
+            listOf(
+                CatalogContent.Entry(testSong(1), "Top songs"),
+                CatalogContent.Entry(testSong(2), "Top songs"),
+                CatalogContent.Entry(albumItem(1), "Albums"),
+                CatalogContent.Entry(testSong(3), "Videos"),
+                CatalogContent.Entry(artistItem(2), "Fans might also like"),
+            ),
+        )
+        val items = children(BrowseId.Artist("UCx"))!!
+        assertEquals(listOf("Top songs", "Top songs", "Albums", "Videos", "Fans might also like"), items.map { it.group() })
+        assertEquals(BrowseId.FolderSong(BrowseId.Artist("UCx"), 2, vid(3)).id, items[3].mediaId)
+        assertEquals(listOf(false, false, true, false, true), items.map { it.isGridTile() })
+        val artist = item(BrowseId.Artist("UCx"))!!
+        assertEquals("Singer", artist.title())
+        assertEquals(false, artist.mediaMetadata.isPlayable)
+        // No picture: the note icon instead of a blank tile.
+        assertEquals("note", artist.mediaMetadata.artworkUri?.lastPathSegment)
+        // Its own children mix kinds: folders as tiles, songs as rows.
+        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, artist.style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE))
+    }
+
+    @Test
+    fun aCatalogFolderThatCannotBeLoadedFailsInsteadOfBeingEmpty() {
+        catalog.error = NetworkException("offline")
+        for (id in listOf(BrowseId.Explore, BrowseId.HomeShelf(0), BrowseId.Album("MPREb_x"), BrowseId.Artist("UCx"), BrowseId.ServicePlaylist("PLx"))) {
+            try {
+                children(id)
+                fail("expected a failure for $id")
+            } catch (e: NetworkException) {
+                // The session callback turns it into "no connection".
+                assertEquals(LoadFailure.NO_CONNECTION, LoadFailure.of(e))
+            }
+        }
+        // Failures are not kept: once the network is back the folder loads.
+        catalog.error = null
+        catalog.albums["MPREb_x"] = songsContent("A", 1)
+        assertEquals(1, children(BrowseId.Album("MPREb_x"))!!.size)
+    }
+
+    @Test
+    fun tappingASongOfALoadedFolderQueuesWhatItShowsWithoutASecondRequest() {
+        catalog.albums["MPREb_x"] = songsContent("Big Album", 1, 2, 3)
+        catalog.home = ::homePage
+        val resolver = PlayRequestResolver(library, folders::songsOf, search = { emptyList() }, savedQueue = { null })
+        val albumSong = children(BrowseId.Album("MPREb_x"))!![1].mediaId
+        val shelfSong = children(BrowseId.HomeShelf(0))!![2].mediaId
+        val album = runBlocking { resolver.resolve(listOf(PlayRequest(albumSong)), 0, 0L, expand = true) } as PlayRequestResolver.Result.Items
+        assertEquals((1..3).map(::testSong), album.entries.map { (it as PlayRequestResolver.Entry.FromSong).song })
+        assertEquals(1, album.startIndex)
+        val shelf = runBlocking { resolver.resolve(listOf(PlayRequest(shelfSong)), 0, 0L, expand = true) } as PlayRequestResolver.Result.Items
+        assertEquals(listOf(testSong(1), testSong(2)), shelf.entries.map { (it as PlayRequestResolver.Entry.FromSong).song })
+        assertEquals(1, shelf.startIndex)
+        assertEquals(listOf("album", "home"), catalog.calls)
     }
 
     @Test
@@ -184,7 +423,7 @@ class BrowseTreeTest {
         // Oldest like first; the ids carry the position shown.
         assertEquals(listOf(vid(11), vid(10), vid(12)), videoIds(BrowseId.Liked))
         assertEquals(BrowseId.FolderSong(BrowseId.Liked, 0, vid(11)).id, children(BrowseId.Liked)!![0].mediaId)
-        assertEquals("Song 11", runBlocking { tree.item(BrowseId.FolderSong(BrowseId.Liked, 0, vid(11)).id) }!!.mediaMetadata.title.toString())
+        assertEquals("Song 11", runBlocking { tree.item(BrowseId.FolderSong(BrowseId.Liked, 0, vid(11)).id) }!!.title())
         // Largest first; a song whose size is unknown comes last.
         assertEquals(listOf(vid(31), vid(30), vid(32)), videoIds(BrowseId.Downloads))
         assertEquals(1, library.bytesReads)
@@ -195,6 +434,8 @@ class BrowseTreeTest {
         // Most played first; equal counts keep the recent order.
         assertEquals(listOf(vid(2), vid(4), vid(3), vid(1), vid(5)), videoIds(BrowseId.Recent))
         assertEquals(1, library.statsReads)
+        // The recently played tile stays first, whatever order the playlists are in.
+        assertEquals(BrowseId.Recent.id, children(BrowseId.Playlists)!![0].mediaId)
         assertEquals(listOf(9L, 7L, 8L), playlistIds())
         assertEquals(1, library.bytesReads)
     }
