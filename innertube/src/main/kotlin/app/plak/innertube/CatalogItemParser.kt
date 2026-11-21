@@ -40,7 +40,7 @@ internal object CatalogItemParser {
         val title = columns.getOrNull(0).orEmpty().joinText().trim().nonBlank() ?: return null
         val details = fields(columns.getOrNull(1).orEmpty())
         val thumbnail = bestThumbnail(item.obj("thumbnail"))
-        return browseItem(browse, title, details, columns.getOrNull(1).orEmpty(), thumbnail)
+        return browseItem(browse, title, details, thumbnail)
     }
 
     /** A list row that plays a song or video; null when it has no video id or title, or is greyed out. */
@@ -77,7 +77,7 @@ internal object CatalogItemParser {
         val browse = navigation?.obj("browseEndpoint")
             ?: titleRuns.firstNotNullOfOrNull { it.browseEndpoint() }
             ?: return null
-        return browseItem(browse, title, details, subtitleRuns, thumbnail)
+        return browseItem(browse, title, details, thumbnail)
     }
 
     /**
@@ -131,6 +131,13 @@ internal object CatalogItemParser {
             .maxByOrNull { (it.int("width") ?: 0).toLong() * (it.int("height") ?: 0) }
             ?.str("url").nonBlank()
     }
+
+    /**
+     * True for the service's own name where it stands as the owner of an editorial playlist.
+     * The app shows no branding of the service, so that owner is left out; the name is the same
+     * in every language.
+     */
+    fun isServiceName(text: String?): Boolean = text?.trim() == "YouTube Music"
 
     /** Splits runs into fields at the `" • "` separator runs, dropping fields without text. */
     fun fields(runs: List<JsonObject>): List<List<JsonObject>> {
@@ -199,7 +206,6 @@ internal object CatalogItemParser {
         browse: JsonObject,
         title: String,
         details: List<List<JsonObject>>,
-        detailRuns: List<JsonObject>,
         thumbnail: String?,
     ): CatalogItem? {
         val id = browse.str("browseId").nonBlank() ?: return null
@@ -215,7 +221,8 @@ internal object CatalogItemParser {
             Kind.PLAYLIST -> PlaylistItem(
                 playlistId = id.removePrefix("VL"),
                 title = title,
-                subtitle = detailRuns.joinText().trim().nonBlank(),
+                subtitle = details.map { it.joinText().trim() }.filterNot(::isServiceName)
+                    .joinToString(" • ").nonBlank(),
                 thumbnailUrl = thumbnail,
             )
             null -> null

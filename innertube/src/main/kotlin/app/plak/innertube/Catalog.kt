@@ -37,7 +37,7 @@ data class PlaylistItem(
     /** Without the `VL` prefix (`PL…`, `RDCLAK5uy_…`, `OLAK5uy_…`); opens with [CatalogApi.playlist]. */
     val playlistId: String,
     val title: String,
-    /** Owner, views or song count as one display text, when given. */
+    /** Owner, views or song count as one display text, when given; the service's own name is left out. */
     val subtitle: String?,
     val thumbnailUrl: String?,
 ) : CatalogItem
@@ -112,6 +112,7 @@ data class PlaylistPage(
      * without title, owner, summary or cover; the caller supplies its own (e.g. the album's).
      */
     val title: String,
+    /** Null when there is none or the playlist is the service's own. */
     val owner: String?,
     /** Song count, views and length as one display text; its count can disagree with what is served. */
     val summary: String?,

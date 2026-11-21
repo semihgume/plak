@@ -183,8 +183,10 @@ internal object CatalogParser {
             title = header?.obj("title").text()
                 ?: root.obj("header")?.obj("musicHeaderRenderer")?.obj("title").text()
                 ?: "",
-            owner = header?.obj("facepile")?.obj("avatarStackViewModel")?.obj("text")?.str("content").nonBlank()
-                ?: header?.obj("straplineTextOne").text(),
+            owner = (
+                header?.obj("facepile")?.obj("avatarStackViewModel")?.obj("text")?.str("content").nonBlank()
+                    ?: header?.obj("straplineTextOne").text()
+                ).takeUnless(CatalogItemParser::isServiceName),
             summary = header?.obj("secondSubtitle").text(),
             description = header?.let(::description),
             thumbnailUrl = bestThumbnail(header?.obj("thumbnail"))

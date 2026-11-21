@@ -141,7 +141,8 @@ class CatalogParserTest {
         assertTrue(playlists.all { it.playlistId.startsWith("RDCLAK5uy_") })
         assertEquals("RDCLAK5uy_mhLCwdOhIfhWnBCZnN-B22eC2TbgXooqM", playlists[0].playlistId)
         assertEquals("The Turkish Hits: 90s", playlists[0].title)
-        assertEquals("YouTube Music • 108 songs", playlists[0].subtitle)
+        // The service's own name as owner is left out.
+        assertEquals("108 songs", playlists[0].subtitle)
     }
 
     @Test
@@ -372,7 +373,8 @@ class CatalogParserTest {
         val page = CatalogParser.playlist(fixture("browse_playlist_turkish_hits_90s"), "RDCLAK5uy_mhLCwdOhIfhWnBCZnN-B22eC2TbgXooqM")
         assertEquals("RDCLAK5uy_mhLCwdOhIfhWnBCZnN-B22eC2TbgXooqM", page.playlistId)
         assertEquals("The Turkish Hits: 90s", page.title)
-        assertEquals("YouTube Music", page.owner)
+        // Owned by the service itself, which the app does not name.
+        assertNull(page.owner)
         assertEquals("106 songs • 7+ hours", page.summary)
         assertEquals("Unforgettable 1990s Turkish hits.", page.description)
         assertEquals(100, page.songs.size)
@@ -498,6 +500,14 @@ class CatalogParserTest {
         val playlists = home.shelves[1].items.only<PlaylistItem>()
         assertEquals(10, playlists.size)
         assertEquals("Ekin Uzunlar, Neşet Ertaş, Resul Dindar, Selçuk Balcı", playlists[0].subtitle)
+    }
+
+    @Test
+    fun `the service's own name never shows as a playlist owner`() {
+        val playlists = search("search_featured_playlists_tarkan", SearchFilter.FEATURED_PLAYLISTS).items.only<PlaylistItem>()
+        assertTrue(playlists.all { !it.subtitle.isNullOrBlank() })
+        assertTrue(playlists.none { it.subtitle.orEmpty().contains("YouTube Music") })
+        assertTrue(playlists.none { it.subtitle.orEmpty().trim().let { s -> s.startsWith("•") || s.endsWith("•") } })
     }
 
     @Test
