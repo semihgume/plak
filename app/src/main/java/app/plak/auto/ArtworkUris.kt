@@ -1,5 +1,6 @@
 package app.plak.auto
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Base64
 
 /**
@@ -34,11 +35,15 @@ object ArtworkUris {
         return url.takeIf { isAllowed(it) }
     }
 
+    /**
+     * Decided on the URL as OkHttp parses it, because that is what the provider then fetches: a
+     * string check on the text can be fooled (`https://evil.example#.ytimg.com`, backslashes).
+     */
     fun isAllowed(url: String): Boolean {
-        if (!url.startsWith("https://")) return false
-        val authority = url.removePrefix("https://").substringBefore('/').substringBefore('?')
-        if ('@' in authority || ':' in authority) return false
-        val host = authority.lowercase()
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        if (!parsed.isHttps || parsed.port != 443) return false
+        if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return false
+        val host = parsed.host
         return HOSTS.any { host == it || host.endsWith(".$it") }
     }
 }

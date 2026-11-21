@@ -39,6 +39,10 @@ class ArtworkTest {
             "http://i.ytimg.com/vi/x/hq.jpg", "https://example.com/a.jpg", "https://ytimg.com.evil.net/a.jpg",
             "https://evil.net/i.ytimg.com/a.jpg", "https://user@i.ytimg.com/a.jpg", "https://i.ytimg.com:8443/a.jpg",
             "file:///data/data/app.plak/files/queue/queue.json", "content://x/y",
+            // The HTTP client would connect to evil.net for all of these.
+            "https://evil.net#.ytimg.com", "https://evil.net#@i.ytimg.com/a.jpg",
+            "https://evil.net\\.ytimg.com/a.jpg", "https://evil.net?.ytimg.com", "https://evil.net/.ytimg.com",
+            "https://i.ytimg.com@evil.net/a.jpg", "not a url",
         )) {
             assertFalse(url, ArtworkUris.isAllowed(url))
             assertNull(url, ArtworkUris.contentUri(auth, url))
