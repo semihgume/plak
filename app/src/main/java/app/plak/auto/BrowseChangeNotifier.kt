@@ -29,9 +29,7 @@ import kotlinx.coroutines.launch
  * the phone for a list reloads that folder only.
  *
  * The Playlists folder holds the recently played tile in front of the playlists
- * ([PLAYLISTS_LEADING_TILES]): its item count includes it, and it is reloaded when the history
- * becomes empty or stops being empty (the tile can be played only when it has songs). Catalog
- * folders are not watched.
+ * ([PLAYLISTS_LEADING_TILES]); its item count includes it. Catalog folders are not watched.
  *
  * [notify] gets the folder id and its new item count; it runs in [scope] (main thread).
  */
@@ -83,20 +81,9 @@ class BrowseChangeNotifier(
         pending.clear()
     }
 
-    /** The recently played folder; the Playlists folder too when the history became empty or not. */
-    private fun recentChanges(): Flow<Map<String, Int>> {
-        var wasEmpty: Boolean? = null
-        return recentlyPlayed.map { now ->
-            val before = wasEmpty
-            wasEmpty = now.isEmpty()
-            when {
-                // The state the car already loaded.
-                before == null -> emptyMap()
-                before == now.isEmpty() -> mapOf(BrowseId.Recent.id to now.size)
-                else -> mapOf(BrowseId.Recent.id to now.size, BrowseId.Playlists.id to playlistsFolderSize())
-            }
-        }
-    }
+    /** The recently played folder; the first value is the state the car already loaded. */
+    private fun recentChanges(): Flow<Map<String, Int>> =
+        recentlyPlayed.drop(1).map { mapOf(BrowseId.Recent.id to it.size) }
 
     /** The playlist folder plus every playlist that exists now or existed before the change. */
     private fun playlistChanges(): Flow<Map<String, Int>> {
