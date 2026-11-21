@@ -107,6 +107,10 @@ data class ArtistPage(
 
 data class PlaylistPage(
     val playlistId: String,
+    /**
+     * Empty when the page has no header: the `OLAK5uy_…` audio playlist of an album comes
+     * without title, owner, summary or cover; the caller supplies its own (e.g. the album's).
+     */
     val title: String,
     val owner: String?,
     /** Song count, views and length as one display text; its count can disagree with what is served. */

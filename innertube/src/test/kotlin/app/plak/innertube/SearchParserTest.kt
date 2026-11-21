@@ -29,6 +29,8 @@ class SearchParserTest {
         assertEquals("Random Access Memories", song.album)
         assertEquals("6:10", song.durationText)
         assertTrue(song.thumbnailUrl!!.contains("w120-h120"))
+        assertEquals("UCRr1xG_2WIDs18a6cIiCxeA", song.artistId)
+        assertTrue(song.albumId!!.startsWith("MPREb_"))
     }
 
     @Test

@@ -19,6 +19,7 @@ class InnerTube(
     private val visitorData = VisitorData(httpClient, events)
     private val searchApi = SearchApi(httpClient, visitorData, hl, gl)
     private val radioApi = RadioApi(httpClient, visitorData, hl, gl)
+    private val catalogRequests = CatalogRequests(httpClient, visitorData, hl, gl)
     private val resolver = StreamResolver(
         playerApi = HttpPlayerApi(httpClient, visitorData, hl, gl),
         verifier = HttpStreamVerifier(httpClient),
@@ -59,27 +60,71 @@ class InnerTube(
         }
     }
 
-    // The catalog requests below are declared in [CatalogApi]; their implementation is pending.
+    // The catalog requests of [CatalogApi]. Each is logged with its kind, item count and time,
+    // never with the query, ids or tokens.
 
-    override suspend fun search(query: String, filter: SearchFilter): SearchPage = TODO("catalog")
+    override suspend fun search(query: String, filter: SearchFilter): SearchPage =
+        catalog("search ${filter.name.lowercase()}", { "${it.items.size} items for a ${query.length}-character query" }) {
+            CatalogParser.searchPage(catalogRequests.search(query, filter), filter)
+        }
 
-    override suspend fun searchContinuation(continuation: String): SearchPage = TODO("catalog")
+    override suspend fun searchContinuation(continuation: String): SearchPage =
+        catalog("search continuation", { "${it.items.size} items" }) {
+            CatalogParser.searchPage(catalogRequests.searchContinuation(continuation))
+        }
 
-    override suspend fun searchSuggestions(input: String): SearchSuggestions = TODO("catalog")
+    override suspend fun searchSuggestions(input: String): SearchSuggestions =
+        catalog("suggestions", { "${it.queries.size} queries, ${it.items.size} items for ${input.length} characters" }) {
+            CatalogParser.searchSuggestions(catalogRequests.searchSuggestions(input))
+        }
 
-    override suspend fun album(browseId: String): AlbumPage = TODO("catalog")
+    override suspend fun album(browseId: String): AlbumPage =
+        catalog("album", { "${it.songs.size} songs" }) {
+            CatalogParser.album(catalogRequests.browse(browseId), browseId)
+        }
 
-    override suspend fun artist(browseId: String): ArtistPage = TODO("catalog")
+    override suspend fun artist(browseId: String): ArtistPage =
+        catalog("artist", { "${it.shelves.size} shelves, ${it.shelves.sumOf { s -> s.items.size }} items" }) {
+            CatalogParser.artist(catalogRequests.browse(browseId), browseId)
+        }
 
-    override suspend fun artistAlbums(more: ShelfMore.Albums): List<AlbumItem> = TODO("catalog")
+    override suspend fun artistAlbums(more: ShelfMore.Albums): List<AlbumItem> =
+        catalog("artist albums", { "${it.size} albums" }) {
+            CatalogParser.artistAlbums(catalogRequests.browse(more.browseId, more.params))
+        }
 
-    override suspend fun playlist(playlistId: String, params: String?): PlaylistPage = TODO("catalog")
+    override suspend fun playlist(playlistId: String, params: String?): PlaylistPage =
+        catalog("playlist", { "${it.songs.size} songs, ${it.unavailableCount} unavailable, more: ${it.continuation != null}" }) {
+            val id = playlistId.removePrefix("VL")
+            CatalogParser.playlist(catalogRequests.browse("VL$id", params), id)
+        }
 
-    override suspend fun playlistContinuation(continuation: String): SongsPage = TODO("catalog")
+    override suspend fun playlistContinuation(continuation: String): SongsPage =
+        catalog("playlist continuation", { "${it.songs.size} songs, ${it.unavailableCount} unavailable, more: ${it.continuation != null}" }) {
+            CatalogParser.playlistContinuation(catalogRequests.browseContinuation(continuation))
+        }
 
-    override suspend fun home(): HomePage = TODO("catalog")
+    override suspend fun home(): HomePage =
+        catalog("home", { "${it.shelves.size} shelves, more: ${it.continuation != null}" }) {
+            CatalogParser.home(catalogRequests.browse(HOME_BROWSE_ID))
+        }
 
-    override suspend fun homeContinuation(continuation: String): HomePage = TODO("catalog")
+    override suspend fun homeContinuation(continuation: String): HomePage =
+        catalog("home continuation", { "${it.shelves.size} shelves, more: ${it.continuation != null}" }) {
+            CatalogParser.homeContinuation(catalogRequests.browseContinuation(continuation))
+        }
+
+    private suspend fun <T> catalog(kind: String, summary: (T) -> String, block: suspend () -> T): T {
+        val started = System.nanoTime()
+        return try {
+            block().also { events.log(LogLevel.INFO, TAG_CATALOG, "$kind: ${summary(it)} in ${elapsedMs(started)} ms") }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            events.log(LogLevel.ERROR, TAG_CATALOG, "$kind failed after ${elapsedMs(started)} ms: ${describe(e)}")
+            throw e
+        }
+    }
 
     /** First page of the radio of [videoId]: similar songs, with the seed song itself first. */
     suspend fun radio(videoId: String): RadioPage = radioApi.radio(videoId)
@@ -106,5 +151,7 @@ class InnerTube(
 
     private companion object {
         const val TAG_SEARCH = "search"
+        const val TAG_CATALOG = "catalog"
+        const val HOME_BROWSE_ID = "FEmusic_home"
     }
 }

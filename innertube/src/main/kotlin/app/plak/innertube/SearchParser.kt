@@ -38,7 +38,8 @@ object SearchParser {
             .mapNotNull { it.str("text") }
             .joinToString(", ")
             .ifBlank { details.firstOrNull()?.str("text").orEmpty() }
-        val album = details.firstOrNull { it.browseId()?.startsWith("MPREb") == true }?.str("text")
+        val albumRun = details.firstOrNull { it.browseId()?.startsWith("MPREb") == true }
+        val artistId = details.firstOrNull { it.pageType() == "MUSIC_PAGE_TYPE_ARTIST" }?.browseId()
 
         val fixedRuns = item.arr("fixedColumns")?.flatMap { col ->
             (col as? JsonObject)?.obj("musicResponsiveListItemFixedColumnRenderer")
@@ -57,14 +58,20 @@ object SearchParser {
             videoId = videoId,
             title = title,
             artists = artists,
-            album = album,
+            album = albumRun?.str("text"),
             durationText = duration,
             thumbnailUrl = thumbnail,
+            artistId = artistId,
+            albumId = albumRun?.browseId(),
         )
     }
 
     private fun JsonObject.browseId(): String? =
         obj("navigationEndpoint")?.obj("browseEndpoint")?.str("browseId")
+
+    private fun JsonObject.pageType(): String? =
+        obj("navigationEndpoint")?.obj("browseEndpoint")?.obj("browseEndpointContextSupportedConfigs")
+            ?.obj("browseEndpointContextMusicConfig")?.str("pageType")
 
     private fun findAll(node: JsonElement, key: String, out: MutableList<JsonElement> = mutableListOf()): List<JsonElement> {
         when (node) {

@@ -98,6 +98,123 @@ class LiveTest {
         assertTrue(results.toString(), results.all { it.outcome == SelfTest.Outcome.PASSED })
     }
 
+    // ----------------------------------------------------------------------- catalog
+    // Written against what varies (see the M6 measurements): result counts, shelf sets and
+    // titles, home contents. They check kinds, ids and paging, not specific titles.
+
+    private val catalogEvents = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private val catalog: CatalogApi = InnerTube(http, events = { level, tag, message -> catalogEvents += "$level $tag $message" })
+
+    private fun <T> live(block: suspend () -> T): T {
+        assumeTrue("live tests disabled", live)
+        return runBlocking { block() }
+    }
+
+    @Test
+    fun e_searchEveryFilterAndPage() {
+        val query = "tarkan"
+        for (filter in SearchFilter.entries) {
+            val page = live { catalog.search(query, filter) }
+            println("search $filter: ${page.items.size} items, more=${page.continuation != null}; first: ${page.items.firstOrNull()}")
+            assertTrue("$filter returned nothing", page.items.isNotEmpty())
+            val expected = when (filter) {
+                SearchFilter.SONGS -> Song::class
+                SearchFilter.ALBUMS -> AlbumItem::class
+                SearchFilter.ARTISTS -> ArtistItem::class
+                SearchFilter.FEATURED_PLAYLISTS, SearchFilter.COMMUNITY_PLAYLISTS -> PlaylistItem::class
+            }
+            assertTrue("$filter: wrong kinds", page.items.all { expected.isInstance(it) })
+            if (filter == SearchFilter.SONGS) {
+                val songs = page.items.filterIsInstance<Song>()
+                assertTrue("songs without artist id", songs.count { it.artistId != null } >= songs.size / 2)
+                assertTrue("songs without album id", songs.count { it.albumId != null } >= songs.size / 2)
+                val next = live { catalog.searchContinuation(page.continuation ?: error("no songs continuation")) }
+                println("search continuation: ${next.items.size} items")
+                assertTrue(next.items.isNotEmpty() && next.items.all { it is Song })
+            }
+        }
+        val corrected = live { catalog.search("tarkn", SearchFilter.SONGS) }
+        println("misspelled: corrected=${corrected.correctedQuery}, ${corrected.items.size} items")
+        assertTrue(corrected.items.isNotEmpty())
+        val nothing = live { catalog.search("zqxjvkwpzqxjvkwp", SearchFilter.ALBUMS) }
+        println("nonsense query: ${nothing.items.size} items, corrected=${nothing.correctedQuery}")
+        assertTrue("diagnostics leaked the query", catalogEvents.none { it.contains(query) || it.contains("zqxj") })
+    }
+
+    @Test
+    fun f_searchSuggestions() {
+        val suggestions = live { catalog.searchSuggestions("tark") }
+        println("suggestions: ${suggestions.queries}; items: ${suggestions.items}")
+        assertTrue(suggestions.queries.isNotEmpty())
+        assertTrue(suggestions.queries.all { it.isNotBlank() })
+        val none = live { catalog.searchSuggestions("zqxjvkwpzqxjvkwp") }
+        println("nonsense suggestions: $none")
+    }
+
+    @Test
+    fun g_albumFromSearch() {
+        val item = live { catalog.search("tarkan karma", SearchFilter.ALBUMS) }.items.first() as AlbumItem
+        val album = live { catalog.album(item.browseId) }
+        println("album: ${album.copy(songs = emptyList())}; ${album.songs.size} songs; first: ${album.songs.firstOrNull()}")
+        assertTrue(album.title.isNotBlank())
+        assertTrue(album.songs.isNotEmpty())
+        album.songs.forEach {
+            assertEquals(item.browseId, it.albumId)
+            assertTrue("no artists on $it", it.artists.isNotBlank())
+            assertTrue("no duration on $it", !it.durationText.isNullOrBlank())
+        }
+    }
+
+    @Test
+    fun h_artistWithShowAllPages() {
+        val item = live { catalog.search("tarkan", SearchFilter.ARTISTS) }.items.first() as ArtistItem
+        val artist = live { catalog.artist(item.browseId) }
+        artist.shelves.forEach { println("artist shelf: ${it.title} (${it.items.size}) more=${it.more}") }
+        assertTrue(artist.name.isNotBlank())
+        assertTrue(artist.shelves.isNotEmpty())
+        assertTrue(artist.shelves.none { it.items.isEmpty() })
+        val songs = artist.shelves.firstNotNullOfOrNull { it.more as? ShelfMore.Playlist }
+            ?: error("no shelf links to a playlist")
+        val page = live { catalog.playlist(songs.playlistId, songs.params) }
+        println("show all songs: '${page.title}' ${page.songs.size} songs, more=${page.continuation != null}")
+        assertTrue(page.songs.isNotEmpty())
+        val albums = artist.shelves.firstNotNullOfOrNull { it.more as? ShelfMore.Albums } ?: error("no album grid link")
+        val grid = live { catalog.artistAlbums(albums) }
+        println("discography: ${grid.size} albums; first: ${grid.firstOrNull()}")
+        assertTrue(grid.isNotEmpty())
+    }
+
+    @Test
+    fun i_playlistPaging() {
+        val item = live { catalog.search("turkish hits 90s", SearchFilter.FEATURED_PLAYLISTS) }.items.first() as PlaylistItem
+        val page = live { catalog.playlist(item.playlistId) }
+        println("playlist: '${page.title}' by ${page.owner}, ${page.summary}; ${page.songs.size} songs, ${page.unavailableCount} unavailable, more=${page.continuation != null}")
+        assertTrue(page.title.isNotBlank())
+        assertTrue(page.songs.isNotEmpty())
+        page.continuation?.let { token ->
+            val next = live { catalog.playlistContinuation(token) }
+            println("playlist continuation: ${next.songs.size} songs, more=${next.continuation != null}")
+            assertTrue(next.songs.isNotEmpty())
+            assertTrue((next.songs.map { it.videoId } - page.songs.map { it.videoId }.toSet()).isNotEmpty())
+        }
+        // An album's audio playlist (Tarkan, Karma) comes without a header.
+        val olak = live { catalog.playlist("OLAK5uy_mjQZVqXRnRdjC0H4RNbWffiMqpzZ125wE") }
+        println("album playlist: title='${olak.title}', ${olak.songs.size} songs, albumId=${olak.songs.firstOrNull()?.albumId}")
+        assertTrue(olak.songs.isNotEmpty())
+    }
+
+    @Test
+    fun j_homeAndContinuation() {
+        val home = live { catalog.home() }
+        home.shelves.forEach { println("home shelf: ${it.title} (${it.items.size} ${it.items.first()::class.simpleName}) more=${it.more}") }
+        assertTrue(home.shelves.isNotEmpty())
+        assertTrue(home.shelves.none { it.items.isEmpty() })
+        val next = live { catalog.homeContinuation(home.continuation ?: error("no home continuation")) }
+        next.shelves.forEach { println("home continuation shelf: ${it.title} (${it.items.size})") }
+        assertTrue(next.shelves.isNotEmpty())
+        catalogEvents.forEach { println("event: $it") }
+    }
+
     private fun get(stream: AudioStream, start: Long, end: Long) = http.newCall(
         Request.Builder().url(stream.url)
             .header("User-Agent", stream.userAgent)
