@@ -7,6 +7,8 @@ import androidx.media3.common.Player
 import app.plak.diagnostics.AppLog
 import app.plak.innertube.InnerTube
 import app.plak.innertube.RadioPage
+import app.plak.innertube.Song
+import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +24,8 @@ import kotlinx.coroutines.withContext
  * Keeps the queue from running out: carries out [AutoplayPlanner] on [player], fetching radio
  * pages through [innerTube] and appending the new songs. When the player already reached the
  * end of the queue (or is stuck on a failed last song) while meant to play, it continues into
- * the first appended song.
+ * the first appended song. Without a network it falls back to downloaded songs
+ * ([downloadedSongs]) as [AutoplayPlanner] allows.
  *
  * Must be created, started and released on the main thread (the player's application thread).
  */
@@ -33,6 +36,8 @@ class Autoplay(
     private val queueIdentity: QueueIdentity,
     private val network: NetworkMonitor,
     private val recovery: PlaybackRecovery,
+    /** Fully downloaded songs (`Downloads.getDownloadedSongs`). */
+    private val downloadedSongs: suspend () -> List<Song>,
 ) {
     private val planner = AutoplayPlanner(SystemClock::elapsedRealtime)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -124,13 +129,17 @@ class Autoplay(
                 planner.onCancelled(requestId)
                 throw e
             } catch (e: Exception) {
-                val outcome = planner.onFailure(requestId)
+                val offline = RecoveryPolicy.classify(0, e).kind == RecoveryPolicy.Kind.NETWORK &&
+                    !network.hasValidatedNetwork()
+                val outcome = planner.onFailure(requestId, offline)
                 if (outcome is AutoplayPlanner.Outcome.Failed) {
                     AppLog.w(
                         TAG,
-                        "radio request failed (${outcome.failuresInARow} in a row), next try in " +
-                            "${AutoplayPlanner.FAILURE_BACKOFF_MS / 1000} s at the earliest: ${e.javaClass.simpleName}: ${e.message}",
+                        "radio request failed (${outcome.failuresInARow} in a row${if (offline) ", no network" else ""}), " +
+                            "next try in ${AutoplayPlanner.FAILURE_BACKOFF_MS / 1000} s at the earliest: " +
+                            "${e.javaClass.simpleName}: ${e.message}",
                     )
+                    if (outcome.fillFromDownloads) fillFromDownloads(requestId)
                 }
                 evaluate("after failure")
                 return@launch
@@ -138,9 +147,29 @@ class Autoplay(
             when (val outcome = planner.onPage(requestId, page, queue())) {
                 is AutoplayPlanner.Outcome.Discarded -> AppLog.i(TAG, "radio page discarded: ${outcome.why}")
                 is AutoplayPlanner.Outcome.Append -> append(outcome, SystemClock.elapsedRealtime() - started)
-                is AutoplayPlanner.Outcome.Failed -> Unit
+                is AutoplayPlanner.Outcome.Failed, is AutoplayPlanner.Outcome.AppendOffline -> Unit
             }
             evaluate("after page")
+        }
+    }
+
+    /** No network for the radio: extend the queue with downloaded songs instead (once per failure). */
+    private suspend fun fillFromDownloads(requestId: Long) {
+        val downloaded = try {
+            withContext(Dispatchers.IO) { downloadedSongs() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.e(TAG, "could not read the downloaded songs", e)
+            emptyList()
+        }
+        when (val outcome = planner.onDownloadedSongs(requestId, downloaded, queue(), Random.Default)) {
+            is AutoplayPlanner.Outcome.AppendOffline -> {
+                AppLog.i(TAG, "no network: adding ${outcome.songs.size} of ${outcome.available} downloaded songs not in the queue")
+                appendSongs(outcome.songs)
+            }
+            is AutoplayPlanner.Outcome.Discarded -> AppLog.i(TAG, "no network: not adding downloaded songs (${outcome.why})")
+            else -> Unit
         }
     }
 
@@ -151,12 +180,16 @@ class Autoplay(
                 (if (outcome.hasMore) "more available" else "no continuation") +
                 (if (outcome.exhausted) ", radio exhausted for this queue" else "") + " ($elapsedMs ms)",
         )
-        if (outcome.songs.isEmpty()) return
+        appendSongs(outcome.songs)
+    }
+
+    private fun appendSongs(songs: List<Song>) {
+        if (songs.isEmpty()) return
         val waiting = isWaitingForSongs()
         val firstNew = player.mediaItemCount
-        player.addMediaItems(outcome.songs.map { it.toMediaItem() })
+        player.addMediaItems(songs.map { it.toMediaItem() })
         if (waiting && player.playbackState in WAITING_STATES) {
-            AppLog.i(TAG, "queue had run out: continuing with ${outcome.songs.first().videoId}")
+            AppLog.i(TAG, "queue had run out: continuing with ${songs.first().videoId}")
             player.seekToDefaultPosition(firstNew)
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
         }

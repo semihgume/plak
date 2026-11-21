@@ -15,11 +15,15 @@ import kotlinx.coroutines.launch
  * when the current item changes, when any stream gets (re)resolved, and when the setting is
  * toggled. A song whose loudness is unknown plays at full volume.
  *
+ * The loudness comes with the resolved stream; a song played from a cache without resolving
+ * it uses the value stored with the cached song ([cachedLoudness], by video id).
+ *
  * Must be created, started and released on the player's application thread (the main thread).
  */
 class LoudnessController(
     private val player: Player,
     private val streams: ResolvedStreams,
+    private val cachedLoudness: StateFlow<Map<String, Double>>,
     private val enabled: StateFlow<Boolean>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -30,7 +34,7 @@ class LoudnessController(
 
     fun start() {
         player.addListener(listener)
-        scope.launch { combine(enabled, streams.streams) { _, _ -> }.collect { apply() } }
+        scope.launch { combine(enabled, streams.streams, cachedLoudness) { _, _, _ -> }.collect { apply() } }
         apply()
     }
 
@@ -40,7 +44,7 @@ class LoudnessController(
     }
 
     private fun apply() {
-        val loudnessDb = currentVideoId()?.let { streams[it]?.loudnessDb }
+        val loudnessDb = currentVideoId()?.let { streams[it]?.loudnessDb ?: cachedLoudness.value[it] }
         val gain = LoudnessGain.forLoudness(loudnessDb, enabled.value)
         if (player.volume != gain) player.volume = gain
     }

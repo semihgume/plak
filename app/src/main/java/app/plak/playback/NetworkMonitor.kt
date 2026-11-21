@@ -47,6 +47,23 @@ class NetworkMonitor(context: Context) {
         listeners += listener
     }
 
+    /**
+     * Whether the default network has working (validated) internet right now. Asked directly,
+     * so it is right even before the first callback. True when connectivity cannot be read, so
+     * that an unknown state keeps the usual network behaviour.
+     */
+    fun hasValidatedNetwork(): Boolean {
+        val manager = connectivity ?: return true
+        return try {
+            val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } catch (e: SecurityException) {
+            AppLog.e(TAG, "cannot read the network state", e)
+            true
+        }
+    }
+
     fun start() {
         if (registered || connectivity == null) return
         try {

@@ -132,6 +132,61 @@ class RecoveryPolicyTest {
         // Still two failed songs: the next song failure is the third.
         assertTrue(policy.onError(Kind.SONG, true, true) is Decision.GiveUp)
     }
+
+    private class FakeOffline(var validated: Boolean, var nearest: Int?) : RecoveryPolicy.OfflineView {
+        var asked = 0
+        override fun hasValidatedNetwork() = validated
+        override fun nearestOfflineIndex(): Int? = nearest.also { asked++ }
+    }
+
+    @Test
+    fun `offline, the first retry is still made, then playback moves to a cached song`() {
+        val offline = FakeOffline(validated = false, nearest = 4)
+        assertEquals(Decision.RetryLater(3_000L, 1), policy.onError(Kind.NETWORK, true, true, offline))
+        assertEquals(0, offline.asked)
+        now += 3_000
+        assertTrue(policy.takeRetry())
+        assertEquals(Decision.SkipToOffline(4), policy.onError(Kind.NETWORK, true, true, offline))
+        assertFalse(policy.isWaitingToRetry)
+        // The skip starts a fresh episode: a failure of the cached song gets its own first retry.
+        assertEquals(Decision.RetryLater(3_000L, 1), policy.onError(Kind.NETWORK, true, true, offline))
+    }
+
+    @Test
+    fun `with a network, or with nothing cached ahead, retries go on as before`() {
+        val online = FakeOffline(validated = true, nearest = 2)
+        policy.onError(Kind.NETWORK, true, true, online)
+        policy.takeRetry()
+        assertEquals(Decision.RetryLater(10_000L, 2), policy.onError(Kind.NETWORK, true, true, online))
+        assertEquals(0, online.asked)
+
+        val nothing = FakeOffline(validated = false, nearest = null)
+        val other = RecoveryPolicy(clock = { now })
+        other.onError(Kind.NETWORK, true, true, nothing)
+        other.takeRetry()
+        assertEquals(Decision.RetryLater(10_000L, 2), other.onError(Kind.NETWORK, true, true, nothing))
+        assertEquals(1, nothing.asked)
+    }
+
+    @Test
+    fun `offline skip never applies to song failures or while paused`() {
+        val offline = FakeOffline(validated = false, nearest = 1)
+        policy.onError(Kind.NETWORK, true, true, offline)
+        policy.takeRetry()
+        assertTrue(policy.onError(Kind.NETWORK, playWhenReady = false, hasNext = true, offline = offline) is Decision.Stay)
+        assertEquals(Decision.SkipToNext(1), policy.onError(Kind.SONG, true, true, offline))
+        assertEquals(0, offline.asked)
+    }
+
+    @Test
+    fun `a changed stream is retried like a network failure, not skipped`() {
+        val error = IOException("load", app.plak.playback.cache.StreamChangedException("file changed"))
+        val c = RecoveryPolicy.classify(PlaybackException.ERROR_CODE_IO_UNSPECIFIED, error)
+        assertEquals(Kind.NETWORK, c.kind)
+        assertEquals("stream changed", c.label)
+        assertTrue(RecoveryPolicy.isStreamChange(error))
+        assertFalse(RecoveryPolicy.isStreamChange(IOException("x")))
+    }
 }
 
 class RefusalTest {

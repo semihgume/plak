@@ -1,7 +1,12 @@
+@file:OptIn(UnstableApi::class)
+
 package app.plak
 
 import android.app.Application
 import android.content.Context
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
 import app.plak.diagnostics.AppLog
 import app.plak.downloads.Downloads
 import app.plak.downloads.NoDownloads
@@ -11,6 +16,8 @@ import app.plak.library.LibraryRepository
 import app.plak.library.PlakDatabase
 import app.plak.playback.ResolvedStreams
 import app.plak.playback.SongPlayedListener
+import app.plak.playback.YouTubeDataSource
+import app.plak.playback.cache.AudioCaches
 import app.plak.settings.AppSettings
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -21,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 /** Shared singletons for the whole app; no DI framework in M1. */
@@ -37,6 +45,23 @@ class AppContainer(context: Context) {
     /** Latest resolved stream per video; fed by the data source, read by playback and diagnostics. */
     val resolvedStreams = ResolvedStreams()
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * The playback cache and the download cache (in `files/audio/`), the player's data source
+     * over them and the download engine's. Opened in the background at start.
+     */
+    val audioCaches: AudioCaches = AudioCaches(
+        rootDir = File(context.filesDir, "audio"),
+        databaseProvider = StandaloneDatabaseProvider(context),
+        cacheLimitBytes = settings.cacheLimitBytes,
+        networkSourceFactory = YouTubeDataSource.Factory(innerTube, httpClient, resolvedStreams),
+        resolver = { videoId, spec ->
+            YouTubeDataSource.recordOf(YouTubeDataSource.resolveBlocking(innerTube, resolvedStreams, videoId, spec))
+        },
+        scope = scope,
+    ).also { it.start() }
+
     /** Local library database (`plak.db`); opened on first use. Other code goes through [library]. */
     internal val database: PlakDatabase by lazy { PlakDatabase.create(context) }
 
@@ -46,8 +71,6 @@ class AppContainer(context: Context) {
 
     /** Songs kept for offline play. A placeholder until the download engine is wired in. */
     val downloads: Downloads = NoDownloads
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
      * Told by the playback service once per playthrough that a song was really played (see

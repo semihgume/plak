@@ -2,6 +2,7 @@ package app.plak.playback
 
 import app.plak.innertube.RadioPage
 import app.plak.innertube.Song
+import kotlin.random.Random
 
 /**
  * Decides when and how to extend the queue with similar songs ("autoplay"). Pure logic: the
@@ -19,6 +20,9 @@ import app.plak.innertube.Song
  * - A radio that brings nothing new and has no continuation (or brought nothing new
  *   [maxEmptyPages] times in a row) ends autoplay for this queue until its songs change.
  * - After a failed request, wait [failureBackoffMs] before the next one.
+ * - A request that failed for lack of a network may be followed by one offline fill: up to
+ *   [maxOfflineSongs] downloaded songs not yet in the queue, shuffled ([onDownloadedSongs]).
+ *   Each failed request allows one fill at most; the radio resumes once the network is back.
  */
 class AutoplayPlanner(
     private val clock: () -> Long,
@@ -26,6 +30,7 @@ class AutoplayPlanner(
     private val failureBackoffMs: Long = FAILURE_BACKOFF_MS,
     private val maxEmptyPages: Int = MAX_EMPTY_PAGES,
     private val maxContinuationFailures: Int = MAX_CONTINUATION_FAILURES,
+    private val maxOfflineSongs: Int = MAX_OFFLINE_SONGS,
 ) {
     /** The queue as the player has it now. */
     data class Queue(
@@ -67,8 +72,14 @@ class AutoplayPlanner(
             val exhausted: Boolean,
         ) : Outcome
 
-        /** The request failed; nothing is fetched before [retryAt]. */
-        data class Failed(val retryAt: Long, val failuresInARow: Int) : Outcome
+        /**
+         * The request failed; nothing is fetched before [retryAt]. [fillFromDownloads]: there is
+         * no network, so ask for the downloaded songs and hand them to [onDownloadedSongs].
+         */
+        data class Failed(val retryAt: Long, val failuresInARow: Int, val fillFromDownloads: Boolean = false) : Outcome
+
+        /** Append [songs], picked from [available] downloaded songs, while offline. */
+        data class AppendOffline(val songs: List<Song>, val available: Int) : Outcome
     }
 
     private data class Request(
@@ -88,8 +99,11 @@ class AutoplayPlanner(
 
     private data class Exhausted(val generation: Long, val videoIds: List<String>)
 
+    private data class OfflineFill(val requestId: Long, val generation: Long)
+
     private var nextRequestId = 1L
     private var inFlight: Request? = null
+    private var offlineFill: OfflineFill? = null
     private var radio: Radio? = null
     private var exhausted: Exhausted? = null
     private var failedAt: Long? = null
@@ -143,6 +157,7 @@ class AutoplayPlanner(
         if (!queue.repeatOff) return Outcome.Discarded("repeat turned on")
         failedAt = null
         failuresInARow = 0
+        offlineFill = null
 
         val present = queue.videoIds.toHashSet()
         val fresh = page.songs
@@ -161,13 +176,14 @@ class AutoplayPlanner(
         return Outcome.Append(fresh, fetched = page.songs.size, hasMore = continuation != null, exhausted = isExhausted)
     }
 
-    /** The request [requestId] failed. */
-    fun onFailure(requestId: Long): Outcome {
+    /** The request [requestId] failed; [offline] means for lack of a (validated) network. */
+    fun onFailure(requestId: Long, offline: Boolean = false): Outcome {
         val request = inFlight?.takeIf { it.id == requestId } ?: return Outcome.Discarded("superseded")
         inFlight = null
         val now = clock()
         failedAt = now
         failuresInARow++
+        offlineFill = if (offline) OfflineFill(requestId, request.generation) else null
         if (request.continuation != null) {
             radio?.takeIf { it.generation == request.generation }?.let {
                 val failures = it.continuationFailures + 1
@@ -175,7 +191,25 @@ class AutoplayPlanner(
                 radio = if (failures >= maxContinuationFailures) null else it.copy(continuationFailures = failures)
             }
         }
-        return Outcome.Failed(now + failureBackoffMs, failuresInARow)
+        return Outcome.Failed(now + failureBackoffMs, failuresInARow, fillFromDownloads = offline)
+    }
+
+    /**
+     * The downloaded songs, asked for after the offline failure of [requestId]. Picks the songs
+     * to append; a second call for the same failure (or one for a replaced queue, a queue that is
+     * no longer low, or autoplay turned off) appends nothing.
+     */
+    fun onDownloadedSongs(requestId: Long, downloaded: List<Song>, queue: Queue, random: Random): Outcome {
+        val fill = offlineFill?.takeIf { it.requestId == requestId } ?: return Outcome.Discarded("superseded")
+        offlineFill = null
+        if (fill.generation != queue.generation) return Outcome.Discarded("queue replaced")
+        if (!queue.enabled) return Outcome.Discarded("autoplay turned off")
+        if (!queue.repeatOff) return Outcome.Discarded("repeat turned on")
+        if (queue.currentIndex !in queue.videoIds.indices) return Outcome.Discarded("queue empty")
+        if (queue.videoIds.size - 1 - queue.currentIndex >= lowWaterMark) return Outcome.Discarded("enough songs")
+        val present = queue.videoIds.toHashSet()
+        val candidates = downloaded.filter { it.videoId !in present }.distinctBy { it.videoId }
+        return Outcome.AppendOffline(candidates.shuffled(random).take(maxOfflineSongs), available = candidates.size)
     }
 
     /** Forgets an in-flight request that was cancelled before it produced a result. */
@@ -188,6 +222,7 @@ class AutoplayPlanner(
         const val FAILURE_BACKOFF_MS = 15_000L
         const val MAX_EMPTY_PAGES = 3
         const val MAX_CONTINUATION_FAILURES = 2
+        const val MAX_OFFLINE_SONGS = 10
     }
 }
 

@@ -39,9 +39,9 @@ class PlaybackService : MediaLibraryService() {
         val container = (application as PlakApp).container
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(
-                    YouTubeDataSource.Factory(container.innerTube, container.httpClient, container.resolvedStreams),
-                ).setLoadErrorHandlingPolicy(RefusalAwareLoadErrorPolicy()),
+                // Download cache, then playback cache, then the network (see AudioCaches).
+                DefaultMediaSourceFactory(container.audioCaches.playerDataSourceFactory)
+                    .setLoadErrorHandlingPolicy(RefusalAwareLoadErrorPolicy()),
             )
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -55,16 +55,20 @@ class PlaybackService : MediaLibraryService() {
             .build()
         player.addListener(PlaybackEventLogger())
         AppLog.i("service", "created")
-        loudness = LoudnessController(player, container.resolvedStreams, container.settings.normalizeLoudness)
-            .also { it.start() }
+        loudness = LoudnessController(
+            player, container.resolvedStreams, container.audioCaches.cachedLoudness, container.settings.normalizeLoudness,
+        ).also { it.start() }
         // Queue keeping: recovery, autoplay, play tracking and persistence all listen to the
         // player; the network monitor starts last so its first callback finds them ready.
         val queueIdentity = QueueIdentity()
         val networkMonitor = NetworkMonitor(this)
-        val playbackRecovery = PlaybackRecovery(this, player, queueIdentity, networkMonitor)
+        val playbackRecovery = PlaybackRecovery(
+            this, player, queueIdentity, networkMonitor, container.audioCaches::isAvailableOffline,
+        )
         playbackRecovery.start()
         val queueAutoplay = Autoplay(
             player, container.innerTube, container.settings.autoplay, queueIdentity, networkMonitor, playbackRecovery,
+            downloadedSongs = { container.downloads.getDownloadedSongs() },
         )
         queueAutoplay.start()
         val tracking = PlayTracking(player) { container.songPlayedListener }

@@ -28,6 +28,8 @@ class PlaybackRecovery(
     private val player: Player,
     private val queueIdentity: QueueIdentity,
     private val network: NetworkMonitor,
+    /** Whether a song (by video id) plays without a network, i.e. is fully cached. */
+    private val isAvailableOffline: (String) -> Boolean,
 ) {
     private val policy = RecoveryPolicy(SystemClock::elapsedRealtime)
     private val handler = Handler(Looper.getMainLooper())
@@ -105,9 +107,19 @@ class PlaybackRecovery(
         val classification = RecoveryPolicy.classify(error.errorCode, error)
         currentErrorKind = classification.kind
         val id = player.currentMediaItem?.mediaId ?: "none"
-        val decision = policy.onError(classification.kind, player.playWhenReady, player.hasNextMediaItem())
+        val decision = policy.onError(classification.kind, player.playWhenReady, player.hasNextMediaItem(), offlineView)
         AppLog.i(TAG, "$id failed (${classification.label}, ${error.errorCodeName}): ${describe(decision)}")
         when (decision) {
+            is RecoveryPolicy.Decision.SkipToOffline -> {
+                cancelRetry()
+                handler.post {
+                    // Re-check: the user may have acted between the error and now.
+                    val index = decision.index
+                    if (released || player.playerError == null || index >= player.mediaItemCount) return@post
+                    player.seekToDefaultPosition(index)
+                    player.prepare()
+                }
+            }
             is RecoveryPolicy.Decision.SkipToNext -> handler.post {
                 // Re-check: the user may have acted between the error and now.
                 if (released || player.playerError == null || !player.hasNextMediaItem()) return@post
@@ -154,6 +166,22 @@ class PlaybackRecovery(
         is RecoveryPolicy.Decision.RetryLater -> "retry ${decision.attempt} in ${decision.delayMs / 1000} s or when the network is back"
         is RecoveryPolicy.Decision.Stay -> "staying (${decision.why})"
         is RecoveryPolicy.Decision.GiveUp -> "giving up and pausing (${decision.why})"
+        is RecoveryPolicy.Decision.SkipToOffline -> {
+            val ahead = decision.index - player.currentMediaItemIndex
+            val target = player.getMediaItemAt(decision.index).mediaId
+            "no network: skipping $ahead song(s) ahead to $target, which is available offline"
+        }
+    }
+
+    /** Asked by the policy only after a retry failed too. */
+    private val offlineView = object : RecoveryPolicy.OfflineView {
+        override fun hasValidatedNetwork(): Boolean = network.hasValidatedNetwork()
+
+        override fun nearestOfflineIndex(): Int? {
+            val current = player.currentMediaItemIndex
+            val last = minOf(player.mediaItemCount - 1, current + RecoveryPolicy.OFFLINE_LOOKAHEAD)
+            return (current + 1..last).firstOrNull { isAvailableOffline(player.getMediaItemAt(it).mediaId) }
+        }
     }
 
     private companion object {
@@ -171,11 +199,12 @@ fun entryUids(player: Player): List<Any> {
 /**
  * ExoPlayer's default policy retries a failed load a few times before reporting it. A refusal
  * from YouTube ([RecoveryPolicy.isRefusal]) will not change on retry, so it is reported at once:
- * one player request per unplayable song instead of four, and a quicker skip.
+ * one player request per unplayable song instead of four, and a quicker skip. Neither will a
+ * changed stream ([RecoveryPolicy.isStreamChange]): only preparing the song again helps.
  */
 @UnstableApi
 class RefusalAwareLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
-        if (RecoveryPolicy.isRefusal(loadErrorInfo.exception)) C.TIME_UNSET
+        if (RecoveryPolicy.isRefusal(loadErrorInfo.exception) || RecoveryPolicy.isStreamChange(loadErrorInfo.exception)) C.TIME_UNSET
         else super.getRetryDelayMsFor(loadErrorInfo)
 }

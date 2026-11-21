@@ -16,6 +16,10 @@ import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import app.plak.diagnostics.AppLog
 import app.plak.innertube.AudioStream
+import app.plak.playback.cache.AudioFileId
+import app.plak.playback.cache.IdentifiedDataSource
+import app.plak.playback.cache.SongRecord
+import app.plak.playback.cache.StreamChangedException
 import app.plak.innertube.InnerTube
 import app.plak.innertube.InnerTubeException
 import app.plak.innertube.NetworkException
@@ -32,12 +36,15 @@ import java.io.InterruptedIOException
  * Serves `plak://song/<videoId>` by resolving the video to a direct audio URL and reading
  * it with a sequence of bounded `Range` requests (never one open-ended request: unranged
  * responses are throttled, and some clients' URLs reject large ranges).
+ *
+ * This is the network end of the playback chain; the caches above it (see
+ * [app.plak.playback.cache.AudioCaches]) ask [openedFile] which file it serves.
  */
 class YouTubeDataSource(
     private val innerTube: InnerTube,
     private val httpClient: OkHttpClient,
     private val resolvedStreams: ResolvedStreams,
-) : BaseDataSource(/* isNetwork = */ true) {
+) : BaseDataSource(/* isNetwork = */ true), IdentifiedDataSource {
 
     class Factory(
         private val innerTube: InnerTube,
@@ -68,7 +75,7 @@ class YouTubeDataSource(
             )
         videoId = id
         transferInitializing(dataSpec)
-        val resolved = resolve(id, emptySet(), dataSpec)
+        val resolved = resolve(id, dataSpec)
         stream = resolved
         AppLog.d(TAG, "open $id at byte ${dataSpec.position} (${resolved.clientName} itag ${resolved.itag}, ${resolved.contentLength} bytes)")
         if (dataSpec.position > resolved.contentLength) {
@@ -109,7 +116,14 @@ class YouTubeDataSource(
         return read
     }
 
-    override fun getUri(): Uri? = stream?.url?.toUri()
+    /**
+     * The song URI, not the media URL: a cache above this source would otherwise store the
+     * expiring media URL as a "redirect" in its index.
+     */
+    override fun getUri(): Uri? = dataSpec?.uri
+
+    override val openedFile: SongRecord?
+        get() = stream?.let(::recordOf)
 
     override fun close() {
         closeChunk()
@@ -139,14 +153,15 @@ class YouTubeDataSource(
             innerTube.invalidate(id)
             // The usual cause is an expired URL, so the same client may answer again with a
             // fresh one; the resolver moves on to other clients by itself if it cannot.
-            val fresh = resolve(id, emptySet(), spec)
+            val fresh = resolve(id, spec)
             if (fresh.itag != current.itag || fresh.contentLength != current.contentLength) {
-                // Byte offsets only carry over to the very same file.
-                throw HttpDataSourceException(
+                // Byte offsets only carry over to the very same file. Preparing the song again
+                // starts it over on the new file (and lets the caches drop the old one).
+                AppLog.w(TAG, "$id: re-resolved to a different file (itag ${fresh.itag}, ${fresh.contentLength} bytes)")
+                throw StreamChangedException(
                     "CDN answered HTTP $rejected for ${current.clientName}; the re-resolved stream " +
                         "(${fresh.clientName}) offers a different file (itag ${fresh.itag}, " +
                         "${fresh.contentLength} bytes), cannot continue at byte $position",
-                    spec, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, HttpDataSourceException.TYPE_OPEN,
                 )
             }
             current = fresh
@@ -206,16 +221,7 @@ class YouTubeDataSource(
         }
     }
 
-    private fun resolve(id: String, exclude: Set<String>, spec: DataSpec): AudioStream = try {
-        runBlocking { innerTube.resolveAudio(id, exclude) }.also(resolvedStreams::record)
-    } catch (e: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw InterruptedIOException("Interrupted while resolving $id")
-    } catch (e: InnerTubeException) {
-        val code = if (e is NetworkException) PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
-        else PlaybackException.ERROR_CODE_IO_UNSPECIFIED
-        throw HttpDataSourceException(e.message ?: "Could not resolve $id", e, spec, code, HttpDataSourceException.TYPE_OPEN)
-    }
+    private fun resolve(id: String, spec: DataSpec): AudioStream = resolveBlocking(innerTube, resolvedStreams, id, spec)
 
     private fun rejectedError(code: Int, stream: AudioStream, spec: DataSpec, afterReResolve: Boolean) =
         HttpDataSourceException(
@@ -245,5 +251,30 @@ class YouTubeDataSource(
             uri.takeIf { it.scheme == SCHEME && it.host == HOST }
                 ?.lastPathSegment
                 ?.takeIf { VIDEO_ID.matches(it) }
+
+        /** What the caches record about the file [stream] points at. */
+        fun recordOf(stream: AudioStream) =
+            SongRecord(AudioFileId(stream.itag, stream.contentLength), stream.loudnessDb)
+
+        /**
+         * Resolves [id] on the calling (loader) thread and records the result in
+         * [resolvedStreams]. Failures become [HttpDataSourceException]s the player and
+         * [RecoveryPolicy] understand; an interrupt becomes [InterruptedIOException].
+         */
+        fun resolveBlocking(
+            innerTube: InnerTube,
+            resolvedStreams: ResolvedStreams,
+            id: String,
+            spec: DataSpec,
+        ): AudioStream = try {
+            runBlocking { innerTube.resolveAudio(id, emptySet()) }.also(resolvedStreams::record)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("Interrupted while resolving $id")
+        } catch (e: InnerTubeException) {
+            val code = if (e is NetworkException) PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+            else PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+            throw HttpDataSourceException(e.message ?: "Could not resolve $id", e, spec, code, HttpDataSourceException.TYPE_OPEN)
+        }
     }
 }

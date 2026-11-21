@@ -211,6 +211,61 @@ class AutoplayPlannerTest {
         planner.onCancelled(fresh.requestId)
         assertTrue(planner.evaluate(queue(listOf("b"), generation = 2)) is Action.StartRadio)
     }
+
+    private val downloaded = (1..15).map { song("d$it") }
+
+    @Test
+    fun `offline failure fills the queue once with downloaded songs not yet queued`() {
+        val q = queue(listOf("a", "d1", "d2"), current = 1)
+        val request = start(q)
+        val failed = planner.onFailure(request.requestId, offline = true) as Outcome.Failed
+        assertTrue(failed.fillFromDownloads)
+        val fill = planner.onDownloadedSongs(request.requestId, downloaded, q, kotlin.random.Random(7)) as Outcome.AppendOffline
+        assertEquals(10, fill.songs.size)
+        assertEquals(13, fill.available)
+        assertTrue(fill.songs.none { it.videoId in q.videoIds })
+        assertEquals(fill.songs.size, fill.songs.map { it.videoId }.toSet().size)
+        // Shuffled, not in the downloads' order.
+        assertTrue(fill.songs.map { it.videoId } != downloaded.filter { it.videoId !in q.videoIds }.take(10).map { it.videoId })
+        // Once per failure.
+        assertEquals(Outcome.Discarded("superseded"), planner.onDownloadedSongs(request.requestId, downloaded, q, kotlin.random.Random(7)))
+    }
+
+    @Test
+    fun `no fill after an online failure, for a replaced queue or when the queue is no longer low`() {
+        val q = queue(listOf("a"))
+        val online = start(q)
+        assertFalse((planner.onFailure(online.requestId, offline = false) as Outcome.Failed).fillFromDownloads)
+        assertEquals(Outcome.Discarded("superseded"), planner.onDownloadedSongs(online.requestId, downloaded, q, kotlin.random.Random(1)))
+
+        now += AutoplayPlanner.FAILURE_BACKOFF_MS
+        val second = start(q)
+        planner.onFailure(second.requestId, offline = true)
+        assertEquals(
+            Outcome.Discarded("queue replaced"),
+            planner.onDownloadedSongs(second.requestId, downloaded, queue(listOf("x"), generation = 2), kotlin.random.Random(1)),
+        )
+
+        now += AutoplayPlanner.FAILURE_BACKOFF_MS
+        val third = start(q)
+        planner.onFailure(third.requestId, offline = true)
+        assertEquals(
+            Outcome.Discarded("enough songs"),
+            planner.onDownloadedSongs(third.requestId, downloaded, queue(listOf("a", "b", "c", "e"), current = 0), kotlin.random.Random(1)),
+        )
+    }
+
+    @Test
+    fun `after an offline fill the radio resumes from the queue's new end`() {
+        val q = queue(listOf("a"))
+        val request = start(q)
+        planner.onFailure(request.requestId, offline = true)
+        val fill = planner.onDownloadedSongs(request.requestId, downloaded.take(2), q, kotlin.random.Random(3)) as Outcome.AppendOffline
+        val extended = queue(listOf("a") + fill.songs.map { it.videoId }, current = 0)
+        assertEquals(Action.None(Reason.BACKOFF), planner.evaluate(extended))
+        now += AutoplayPlanner.FAILURE_BACKOFF_MS
+        assertEquals(extended.videoIds.last(), start(extended).seedVideoId)
+    }
 }
 
 class QueueIdentityTest {
