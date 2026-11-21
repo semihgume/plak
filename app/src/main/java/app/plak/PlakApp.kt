@@ -31,7 +31,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.TimeUnit
+
+private val LANGUAGE = Regex("[a-z]{2,3}")
+private val REGION = Regex("[A-Z]{2}")
 
 /** Shared singletons for the whole app; no DI framework in M1. */
 class AppContainer(context: Context) {
@@ -40,7 +44,18 @@ class AppContainer(context: Context) {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    val innerTube = InnerTube(httpClient, events = AppLog)
+    /**
+     * Titles and labels from the service come in the phone's language and its results are
+     * ranked for the phone's region, as they are read when the app starts.
+     */
+    val innerTube = Locale.getDefault().let { locale ->
+        InnerTube(
+            httpClient,
+            hl = locale.language.takeIf { it.matches(LANGUAGE) } ?: "en",
+            gl = locale.country.takeIf { it.matches(REGION) } ?: "US",
+            events = AppLog,
+        )
+    }
 
     val settings = AppSettings(context)
 

@@ -21,7 +21,9 @@ class LiveTest {
     companion object {
         private val live = System.getProperty("plak.live").toBoolean()
         private val http = OkHttpClient.Builder().readTimeout(30, TimeUnit.SECONDS).build()
-        private val innerTube = InnerTube(http)
+        private val hl = System.getProperty("plak.hl") ?: "en"
+        private val gl = System.getProperty("plak.gl") ?: "US"
+        private val innerTube = InnerTube(http, hl, gl)
         private lateinit var firstSong: Song
 
         @BeforeClass
@@ -103,7 +105,7 @@ class LiveTest {
     // titles, home contents. They check kinds, ids and paging, not specific titles.
 
     private val catalogEvents = java.util.concurrent.CopyOnWriteArrayList<String>()
-    private val catalog: CatalogApi = InnerTube(http, events = { level, tag, message -> catalogEvents += "$level $tag $message" })
+    private val catalog: CatalogApi = InnerTube(http, hl, gl, events = { level, tag, message -> catalogEvents += "$level $tag $message" })
 
     private fun <T> live(block: suspend () -> T): T {
         assumeTrue("live tests disabled", live)
