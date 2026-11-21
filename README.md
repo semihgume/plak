@@ -49,4 +49,4 @@ your own risk.
 
 ## License
 
-No license has been chosen yet.
+Plak is free software, licensed under the GNU General Public License, version 3. See [LICENSE](LICENSE).
