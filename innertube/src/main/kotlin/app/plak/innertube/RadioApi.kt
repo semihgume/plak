@@ -11,8 +11,7 @@ import okhttp3.OkHttpClient
 internal class RadioApi(
     private val httpClient: OkHttpClient,
     private val visitorData: VisitorData,
-    private val hl: String,
-    private val gl: String,
+    private val locale: ClientLocale,
 ) {
     suspend fun radio(videoId: String): RadioPage = fetch(
         mapOf(
@@ -28,8 +27,8 @@ internal class RadioApi(
         val request = innerTubeRequest(
             profile = ClientProfile.WEB_REMIX,
             endpoint = "next",
-            hl = hl,
-            gl = gl,
+            hl = locale.hl,
+            gl = locale.gl,
             visitorData = visitorData.get(),
             body = JsonObject(body),
         )

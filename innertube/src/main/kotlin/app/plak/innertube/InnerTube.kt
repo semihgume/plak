@@ -16,12 +16,13 @@ class InnerTube(
     gl: String = "US",
     private val events: EventSink = EventSink.NONE,
 ) : CatalogApi {
+    private val locale = ClientLocale(hl, gl)
     private val visitorData = VisitorData(httpClient, events)
-    private val searchApi = SearchApi(httpClient, visitorData, hl, gl)
-    private val radioApi = RadioApi(httpClient, visitorData, hl, gl)
-    private val catalogRequests = CatalogRequests(httpClient, visitorData, hl, gl)
+    private val searchApi = SearchApi(httpClient, visitorData, locale)
+    private val radioApi = RadioApi(httpClient, visitorData, locale)
+    private val catalogRequests = CatalogRequests(httpClient, visitorData, locale)
     private val resolver = StreamResolver(
-        playerApi = HttpPlayerApi(httpClient, visitorData, hl, gl),
+        playerApi = HttpPlayerApi(httpClient, visitorData, locale),
         verifier = HttpStreamVerifier(httpClient),
         events = events,
     )
@@ -38,6 +39,15 @@ class InnerTube(
         },
         events = events,
     )
+
+    /**
+     * Changes the language ([hl]) and region ([gl]) of every request from now on, for when the
+     * app's language changes while it runs. Answers already received keep their language.
+     */
+    fun setLocale(hl: String, gl: String) {
+        locale.hl = hl
+        locale.gl = gl
+    }
 
     /** Songs matching [query] from the "Songs" tab of YouTube Music search. */
     suspend fun searchSongs(query: String): List<Song> {

@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -75,6 +76,7 @@ import app.plak.innertube.LogLevel
 import app.plak.innertube.PlaylistItem
 import app.plak.innertube.Song
 import app.plak.playback.PlayerConnection
+import app.plak.settings.AppLanguages
 import app.plak.settings.AppSettings
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -462,7 +464,10 @@ fun AppRoot(
                         val restoreLauncher = rememberLauncherForActivityResult(
                             ActivityResultContracts.OpenDocument(),
                         ) { uri -> if (uri != null) library.importFrom(uri) }
+                        val settingsContext = LocalContext.current
                         SettingsScreen(
+                            language = if (AppLanguages.isSupported) AppLanguages.current(settingsContext) else null,
+                            onLanguageChange = { if (AppLanguages.isSupported) AppLanguages.set(settingsContext, it) },
                             info = diagnostics.buildInfo,
                             lastError = lastError,
                             selfTest = selfTest,

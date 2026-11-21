@@ -13,15 +13,14 @@ interface PlayerApi {
 internal class HttpPlayerApi(
     private val httpClient: OkHttpClient,
     private val visitorData: VisitorData,
-    private val hl: String,
-    private val gl: String,
+    private val locale: ClientLocale,
 ) : PlayerApi {
     override suspend fun player(videoId: String, profile: ClientProfile): PlayerResponse {
         val request = innerTubeRequest(
             profile = profile,
             endpoint = "player",
-            hl = hl,
-            gl = gl,
+            hl = locale.hl,
+            gl = locale.gl,
             visitorData = visitorData.get(),
             body = JsonObject(
                 mapOf(

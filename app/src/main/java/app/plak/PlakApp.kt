@@ -33,7 +33,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
-import java.util.Locale
+import android.content.res.Configuration
+import android.content.res.Resources
 import java.util.concurrent.TimeUnit
 
 private val LANGUAGE = Regex("[a-z]{2,3}")
@@ -47,17 +48,28 @@ class AppContainer(context: Context) {
         .build()
 
     /**
-     * Titles and labels from the service come in the phone's language and its results are
-     * ranked for the phone's region, as they are read when the app starts.
+     * Titles and labels from the service come in the app's language, and its results are ranked
+     * for the phone's region; see [applyLocale].
      */
-    val innerTube = Locale.getDefault().let { locale ->
-        InnerTube(
-            httpClient,
-            hl = locale.language.takeIf { it.matches(LANGUAGE) } ?: "en",
-            gl = locale.country.takeIf { it.matches(REGION) } ?: "US",
-            events = AppLog,
-        )
+    val innerTube = InnerTube(
+        httpClient,
+        hl = requestLanguage(context.resources.configuration),
+        gl = requestRegion(),
+        events = AppLog,
+    )
+
+    /** Call when the configuration may have a new language: requests follow it from then on. */
+    fun applyLocale(configuration: Configuration) {
+        innerTube.setLocale(requestLanguage(configuration), requestRegion())
     }
+
+    /** The app's language: the one chosen in settings, else the phone's. */
+    private fun requestLanguage(configuration: Configuration): String =
+        configuration.locales[0].language.takeIf { it.matches(LANGUAGE) } ?: "en"
+
+    /** The phone's region, whatever language the app is set to. */
+    private fun requestRegion(): String =
+        Resources.getSystem().configuration.locales[0].country.takeIf { it.matches(REGION) } ?: "US"
 
     val settings = AppSettings(context)
 
@@ -140,6 +152,11 @@ class PlakApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         AppLog.init(this)
         container = AppContainer(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        container.applyLocale(newConfig)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

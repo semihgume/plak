@@ -36,6 +36,8 @@
     <application
         android:name=".PlakApp"
         tools:ignore="MissingIntentFilterForMediaSearch"
+        android:localeConfig="@xml/locales_config"
+        tools:targetApi="33"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"

@@ -10,15 +10,14 @@ import okhttp3.OkHttpClient
 internal class SearchApi(
     private val httpClient: OkHttpClient,
     private val visitorData: VisitorData,
-    private val hl: String,
-    private val gl: String,
+    private val locale: ClientLocale,
 ) {
     suspend fun searchSongs(query: String): List<Song> {
         val request = innerTubeRequest(
             profile = ClientProfile.WEB_REMIX,
             endpoint = "search",
-            hl = hl,
-            gl = gl,
+            hl = locale.hl,
+            gl = locale.gl,
             visitorData = visitorData.get(),
             body = JsonObject(
                 mapOf(

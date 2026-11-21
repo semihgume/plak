@@ -29,6 +29,11 @@
     <string name="playback_error">%1$s</string>
     <string name="settings">Settings</string>
     <string name="back">Back</string>
+    <string name="settings_general">General</string>
+    <string name="language">Language</string>
+    <string name="language_system">Phone\'s language</string>
+    <string name="language_turkish" translatable="false">Türkçe</string>
+    <string name="language_english" translatable="false">English</string>
     <string name="settings_playback">Playback</string>
     <string name="autoplay">Keep playing similar songs</string>
     <string name="autoplay_summary">When the queue runs out, similar songs are added automatically.</string>

@@ -15,8 +15,7 @@ import okhttp3.OkHttpClient
 internal class CatalogRequests(
     private val httpClient: OkHttpClient,
     private val visitorData: VisitorData,
-    private val hl: String,
-    private val gl: String,
+    private val locale: ClientLocale,
 ) {
     suspend fun search(query: String, filter: SearchFilter): JsonObject =
         post("search", mapOf("query" to JsonPrimitive(query), "params" to JsonPrimitive(filterParams(filter))))
@@ -44,8 +43,8 @@ internal class CatalogRequests(
         val request = innerTubeRequest(
             profile = ClientProfile.WEB_REMIX,
             endpoint = endpoint,
-            hl = hl,
-            gl = gl,
+            hl = locale.hl,
+            gl = locale.gl,
             visitorData = visitorData.get(),
             body = JsonObject(body),
         )

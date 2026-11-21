@@ -52,6 +52,7 @@ import app.plak.diagnostics.BuildInfo
 import app.plak.diagnostics.LogEntry
 import app.plak.downloads.StorageUse
 import app.plak.innertube.SelfTest
+import app.plak.settings.AppLanguage
 import app.plak.settings.AppSettings
 import kotlinx.coroutines.launch
 
@@ -78,6 +79,9 @@ fun SettingsScreen(
     logCount: Int,
     logErrorCount: Int,
     backup: BackupUiState,
+    /** The app's language; null where the phone cannot set one per app (before Android 13). */
+    language: AppLanguage?,
+    onLanguageChange: (AppLanguage) -> Unit,
     autoplay: Boolean,
     onAutoplayChange: (Boolean) -> Unit,
     normalizeLoudness: Boolean,
@@ -122,7 +126,11 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
-            item { SectionHeader(stringResource(R.string.settings_playback), divider = false) }
+            if (language != null) {
+                item { SectionHeader(stringResource(R.string.settings_general), divider = false) }
+                item { LanguageRow(language, onLanguageChange) }
+            }
+            item { SectionHeader(stringResource(R.string.settings_playback), divider = language != null) }
             item {
                 SwitchRow(
                     title = stringResource(R.string.autoplay),
@@ -376,6 +384,50 @@ private fun LazyListScope.storageSection(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         ) { Text(stringResource(R.string.clear_cache)) }
     }
+}
+
+@Composable
+private fun AppLanguage.label(): String = when (this) {
+    AppLanguage.SYSTEM -> stringResource(R.string.language_system)
+    AppLanguage.TURKISH -> stringResource(R.string.language_turkish)
+    AppLanguage.ENGLISH -> stringResource(R.string.language_english)
+}
+
+@Composable
+private fun LanguageRow(current: AppLanguage, onChange: (AppLanguage) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    if (choosing) {
+        AlertDialog(
+            onDismissRequest = { choosing = false },
+            title = { Text(stringResource(R.string.language)) },
+            text = {
+                Column(Modifier.selectableGroup()) {
+                    AppLanguage.entries.forEach { option ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .selectable(selected = option == current, role = Role.RadioButton) {
+                                    choosing = false
+                                    if (option != current) onChange(option)
+                                }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = option == current, onClick = null)
+                            Text(
+                                option.label(),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.padding(start = 16.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    LinkRow(title = stringResource(R.string.language), summary = current.label(), onClick = { choosing = true })
 }
 
 /** The cache limit as a choice among [AppSettings.CACHE_LIMIT_CHOICES_BYTES]. */

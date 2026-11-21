@@ -27,7 +27,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         playerConnection = PlayerConnection(this)
-        val settings = (application as PlakApp).container.settings
+        val container = (application as PlakApp).container
+        // A new app language recreates the activity; requests to the service follow it.
+        container.applyLocale(resources.configuration)
+        val settings = container.settings
         setContent {
             PlakTheme {
                 val context = LocalContext.current
