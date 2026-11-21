@@ -6,6 +6,9 @@ import app.plak.auto.PlayRequestResolver.Result
 import app.plak.innertube.NetworkException
 import app.plak.innertube.Song
 import app.plak.playback.SavedQueue
+import app.plak.sorting.SongListId
+import app.plak.sorting.SongSort
+import app.plak.sorting.SongSortKey
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -169,5 +172,47 @@ class PlayRequestResolverTest {
         assertEquals(Entry.FromSong(testSong(10)), r.entries[5])
         assertEquals(5, r.startIndex)
         assertEquals(500L, r.startPositionMs)
+    }
+
+    @Test
+    fun songFromASortedFolderQueuesTheShownOrderFromThatSong() {
+        // Liked songs oldest first: the car shows 12, 11, 10; the third one is tapped.
+        library.sorts = mapOf(SongListId.Liked to SongSort(SongSortKey.ADDED, descending = false))
+        val r = resolve(PlayRequest(BrowseId.FolderSong(BrowseId.Liked, 2, vid(10)).id)).items()
+        assertEquals(listOf(vid(12), vid(11), vid(10)), r.videoIds())
+        assertEquals(2, r.startIndex)
+    }
+
+    @Test
+    fun sortedPlaylistPlaysFromItsStartInTheShownOrder() {
+        library.sorts = mapOf(SongListId.Playlist(7) to SongSort(SongSortKey.TITLE, descending = true))
+        val r = resolve(PlayRequest(BrowseId.Playlist(7).id)).items()
+        assertEquals(listOf(vid(22), vid(21), vid(20), vid(20)), r.videoIds())
+        assertEquals(0, r.startIndex)
+    }
+
+    @Test
+    fun requestMadeBeforeTheOrderChangedStillPlaysTheTappedSong() {
+        // The car showed the default order (10, 11, 12) and the first song was tapped; the order
+        // was changed on the phone before the request arrived.
+        val id = BrowseId.FolderSong(BrowseId.Liked, 0, vid(10)).id
+        library.sorts = mapOf(SongListId.Liked to SongSort(SongSortKey.ADDED, descending = false))
+        val r = resolve(PlayRequest(id)).items()
+        assertEquals(listOf(vid(12), vid(11), vid(10)), r.videoIds())
+        assertEquals(vid(10), r.videoIds()[r.startIndex])
+        assertEquals(listOf(vid(10)), resolve(PlayRequest(id), expand = false).items().videoIds())
+    }
+
+    @Test
+    fun playMusicIgnoresTheChosenOrders() {
+        library.liked = listOf(testSong(10), testSong(12), testSong(11))
+        library.sorts = mapOf(
+            SongListId.Liked to SongSort(SongSortKey.TITLE),
+            SongListId.Recent to SongSort(SongSortKey.TITLE, descending = true),
+        )
+        // The stored liked order, shuffled (reversed here), not the title order.
+        assertEquals(listOf(vid(11), vid(12), vid(10)), resolve(PlayRequest("", searchQuery = "")).items().videoIds())
+        library.liked = emptyList()
+        assertEquals((1..5).map(::vid), resolve(PlayRequest("", searchQuery = "")).items().videoIds())
     }
 }

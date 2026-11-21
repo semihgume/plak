@@ -21,7 +21,8 @@ data class PlayRequest(
  *
  * - Items that are plain video ids (or carry a URI) pass through unchanged; that is how our own
  *   UI talks to the service and its behaviour must not change.
- * - A single song from a browse folder expands to the whole folder, starting at that song.
+ * - A single song from a browse folder expands to the whole folder, in the order the car shows
+ *   it (the order chosen on the phone), starting at that song.
  * - A single folder plays the folder from its start.
  * - A search result plays that one song (autoplay continues with similar ones).
  * - A voice request with a query plays the best search result; without a query it resumes the

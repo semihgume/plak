@@ -13,7 +13,8 @@ import java.util.Base64
  *   `plak:downloads`: folders.
  * - `<folder>/<index>/<videoId>`: the song at [FolderSong.index] of a song folder, for example
  *   `plak:liked/2/dQw4w9WgXcQ` or `plak:playlist/7/0/dQw4w9WgXcQ`. Playing it plays the folder
- *   from there; the video id finds the song again if the folder changed in the meantime.
+ *   from there; the video id finds the song again if the folder or its order changed in the
+ *   meantime.
  * - `plak:song/<videoId>/<payload>`: a search result. The payload carries the song's metadata
  *   (URL-safe Base64 of JSON), so it plays with title and artwork even after the process died.
  */

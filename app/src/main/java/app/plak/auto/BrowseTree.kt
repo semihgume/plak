@@ -15,12 +15,15 @@ import app.plak.library.PlaylistSummary
  *
  * ```
  * root
- * ├── Recently played   (songs, newest first, at most CarLibrary.RECENT_LIMIT)
+ * ├── Recently played   (songs, at most CarLibrary.RECENT_LIMIT of the most recent)
  * ├── Liked songs       (songs)
  * ├── Playlists         (playlists, grid)
  * │   └── <playlist>    (songs)
- * └── Downloads         (fully downloaded songs, most recently added first; play without a network)
+ * └── Downloads         (fully downloaded songs; play without a network)
  * ```
+ *
+ * Every list is in the order chosen for it on the phone (see [CarLibrary.songsOf]); by default
+ * recently played and downloaded songs come newest first, liked songs most recently liked first.
  *
  * Songs are shown as a list, playlists as a grid with the first song's cover. Empty folders
  * return an empty list (the car shows its own empty state). See [BrowseId] for the ids.
@@ -81,7 +84,7 @@ class BrowseTree(
     suspend fun children(parentId: String, page: Int, pageSize: Int, rootLimit: Int = ROOT_CHILDREN): List<MediaItem>? {
         val all: List<MediaItem> = when (val parsed = BrowseId.parse(parentId)) {
             BrowseId.Root -> rootChildren(rootLimit)
-            BrowseId.Playlists -> library.playlists().map { playlistItem(it) }
+            BrowseId.Playlists -> library.playlistsInOrder().map { playlistItem(it) }
             is BrowseId.SongFolder -> library.songsOf(parsed).mapIndexed { i, song ->
                 songItem(BrowseId.FolderSong(parsed, i, song.videoId), song)
             }

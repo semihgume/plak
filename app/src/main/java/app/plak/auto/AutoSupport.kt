@@ -54,7 +54,7 @@ class AutoSupport(
         }
     }
 
-    private val library = CarLibrary.of(container.library, container.downloads)
+    private val library = CarLibrary.of(container.library, container.downloads, container.listSorts)
     private val search = LibrarySessionCallback.SongSearch(scope, SystemClock::elapsedRealtime) { query ->
         searchWithTimeout(container.innerTube, query)
     }
@@ -118,6 +118,8 @@ class AutoSupport(
             downloaded = container.downloads.songs()
                 .map { songs -> songs.filter { it.state.status == DownloadStatus.DOWNLOADED }.map { it.song } }
                 .distinctUntilChanged(),
+            songSort = container.listSorts::songSort,
+            playlistSort = container.listSorts.playlistSort,
             onError = { e -> AppLog.e(TAG, "cannot watch the library for car updates", e) },
         ) { parentId, count ->
             try {

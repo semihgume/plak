@@ -3,6 +3,12 @@ package app.plak.auto
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaConstants
+import app.plak.library.PlayStats
+import app.plak.sorting.PlaylistSort
+import app.plak.sorting.PlaylistSortKey
+import app.plak.sorting.SongListId
+import app.plak.sorting.SongSort
+import app.plak.sorting.SongSortKey
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -29,6 +35,11 @@ class BrowseTreeTest {
 
     private fun children(parent: BrowseId, page: Int = 0, pageSize: Int = Int.MAX_VALUE) =
         runBlocking { tree.children(parent.id, page, pageSize) }
+
+    private fun videoIds(folder: BrowseId.SongFolder) =
+        children(folder)!!.map { (BrowseId.parse(it.mediaId) as BrowseId.FolderSong).videoId }
+
+    private fun playlistIds() = children(BrowseId.Playlists)!!.map { (BrowseId.parse(it.mediaId) as BrowseId.Playlist).playlistId }
 
     private fun MediaItem.style(key: String) = mediaMetadata.extras?.getInt(key)
 
@@ -123,5 +134,68 @@ class BrowseTreeTest {
     fun searchResultsCarryTheirSong() {
         val items = tree.searchResults(listOf(testSong(1), testSong(2)))
         assertEquals(BrowseId.SearchSong(testSong(2)), BrowseId.parse(items[1].mediaId))
+    }
+
+    @Test
+    fun defaultOrdersAreTheStoredOrders() {
+        library.liked = listOf(testSong(12), testSong(10), testSong(11))
+        library.downloads = listOf(testSong(31), testSong(30))
+        library.lists = mapOf(
+            7L to ("Araba" to listOf(testSong(22), testSong(20), testSong(21))),
+            8L to ("Boş" to emptyList()),
+            9L to ("Akşam" to listOf(testSong(1))),
+        )
+        // Arranged by hand: the positions do not follow when the songs were added.
+        library.addedAt = { _, position -> 10L - position }
+        // The history agrees with the recent list, as in the database: newest first.
+        library.stats = (1..60).associate { vid(it) to PlayStats(plays = it % 3, lastPlayedAt = 1_000L - it) }
+        assertEquals((1..60).map(::vid), videoIds(BrowseId.Recent))
+        assertEquals(listOf(vid(12), vid(10), vid(11)), videoIds(BrowseId.Liked))
+        assertEquals(listOf(vid(22), vid(20), vid(21)), videoIds(BrowseId.Playlist(7)))
+        assertEquals(listOf(vid(31), vid(30)), videoIds(BrowseId.Downloads))
+        assertEquals(listOf(7L, 8L, 9L), playlistIds())
+        assertEquals(0, library.bytesReads)
+    }
+
+    @Test
+    fun everyFolderFollowsTheOrderChosenOnThePhone() {
+        library.recent = (1..5).map(::testSong)
+        library.liked = listOf(testSong(12), testSong(10), testSong(11))
+        library.downloads = listOf(testSong(30), testSong(31), testSong(32))
+        library.lists = mapOf(
+            7L to ("Araba" to listOf(testSong(20), testSong(21), testSong(22))),
+            8L to ("Boş" to emptyList()),
+            9L to ("Akşam" to listOf(testSong(1))),
+        )
+        library.addedAt = { _, position -> listOf(5L, 9L, 1L)[position] }
+        library.stats = mapOf(
+            vid(1) to PlayStats(1, 50L), vid(2) to PlayStats(4, 40L), vid(3) to PlayStats(2, 30L),
+            vid(4) to PlayStats(4, 20L), vid(5) to PlayStats(1, 10L),
+        )
+        library.bytes = mapOf(vid(30) to 5L, vid(31) to 9L)
+        library.sorts = mapOf(
+            SongListId.Liked to SongSort(SongSortKey.ADDED, descending = false),
+            SongListId.Recent to SongSort(SongSortKey.PLAY_COUNT),
+            SongListId.Downloads to SongSort(SongSortKey.SIZE),
+            SongListId.Playlist(7) to SongSort(SongSortKey.ADDED),
+        )
+        library.playlistOrder = PlaylistSort(PlaylistSortKey.NAME)
+
+        // Oldest like first; the ids carry the position shown.
+        assertEquals(listOf(vid(11), vid(10), vid(12)), videoIds(BrowseId.Liked))
+        assertEquals(BrowseId.FolderSong(BrowseId.Liked, 0, vid(11)).id, children(BrowseId.Liked)!![0].mediaId)
+        assertEquals("Song 11", runBlocking { tree.item(BrowseId.FolderSong(BrowseId.Liked, 0, vid(11)).id) }!!.mediaMetadata.title.toString())
+        // Largest first; a song whose size is unknown comes last.
+        assertEquals(listOf(vid(31), vid(30), vid(32)), videoIds(BrowseId.Downloads))
+        assertEquals(1, library.bytesReads)
+        // Latest added first, by the date of each entry.
+        assertEquals(listOf(vid(21), vid(20), vid(22)), videoIds(BrowseId.Playlist(7)))
+        // Neither order needs the play history.
+        assertEquals(0, library.statsReads)
+        // Most played first; equal counts keep the recent order.
+        assertEquals(listOf(vid(2), vid(4), vid(3), vid(1), vid(5)), videoIds(BrowseId.Recent))
+        assertEquals(1, library.statsReads)
+        assertEquals(listOf(9L, 7L, 8L), playlistIds())
+        assertEquals(1, library.bytesReads)
     }
 }
