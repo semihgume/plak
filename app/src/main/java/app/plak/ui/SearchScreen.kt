@@ -13,27 +13,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -45,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import app.plak.R
 import app.plak.innertube.Song
 import app.plak.playback.PlayerUiState
-import coil3.compose.AsyncImage
 
 @Composable
 fun SearchScreen(
@@ -56,22 +54,14 @@ fun SearchScreen(
     onSearch: () -> Unit,
     onRetry: () -> Unit,
     onSongClick: (Song) -> Unit,
+    onPlayNext: (Song) -> Unit,
+    onAddToQueue: (Song) -> Unit,
     onTogglePlayPause: () -> Unit,
-    onErrorShown: (Long) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val snackbarHostState = remember { SnackbarHostState() }
-    val error = player.error
-    val errorText = error?.let { stringResource(R.string.playback_error, it.message) }
-    LaunchedEffect(error?.id) {
-        if (error != null && errorText != null) {
-            onErrorShown(error.id)
-            snackbarHostState.showSnackbar(errorText)
-        }
-    }
-
+    // Messages (playback errors, "added to queue") are shown by MainActivity's app-wide
+    // snackbar, so each appears once whichever screen is on top.
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (player.hasMedia) MiniPlayer(player, onTogglePlayPause)
         },
@@ -113,12 +103,21 @@ fun SearchScreen(
                     action = { Button(onClick = onRetry) { Text(stringResource(R.string.retry)) } },
                 )
                 is SearchUiState.Empty -> Message(stringResource(R.string.search_empty, state.query))
-                is SearchUiState.Results -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 8.dp),
-                ) {
-                    items(state.songs, key = { it.videoId }) { song ->
-                        SongRow(song, onClick = { onSongClick(song) })
+                is SearchUiState.Results -> {
+                    // A result list can in principle repeat a video id, and keys must be unique.
+                    val keys = remember(state.songs) { occurrenceKeys(state.songs.map { it.videoId }) }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 8.dp),
+                    ) {
+                        itemsIndexed(state.songs, key = { i, _ -> keys[i] }) { _, song ->
+                            SongRow(
+                                song,
+                                onClick = { onSongClick(song) },
+                                onPlayNext = { onPlayNext(song) },
+                                onAddToQueue = { onAddToQueue(song) },
+                            )
+                        }
                     }
                 }
             }
@@ -142,20 +141,15 @@ private fun Message(text: String, action: (@Composable () -> Unit)? = null) {
 }
 
 @Composable
-private fun SongRow(song: Song, onClick: () -> Unit) {
+private fun SongRow(song: Song, onClick: () -> Unit, onPlayNext: () -> Unit, onAddToQueue: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
-            model = song.thumbnailUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(6.dp)),
-        )
+        Artwork(song.thumbnailUrl, displaySize = 52.dp, modifier = Modifier.size(52.dp))
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Text(
                 song.title,
@@ -171,6 +165,34 @@ private fun SongRow(song: Song, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        SongMenu(onPlayNext = onPlayNext, onAddToQueue = onAddToQueue)
+    }
+}
+
+/** The per-row overflow menu: queue the song without replacing what is playing. */
+@Composable
+private fun SongMenu(onPlayNext: () -> Unit, onAddToQueue: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.play_next)) },
+                onClick = {
+                    expanded = false
+                    onPlayNext()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_to_queue)) },
+                onClick = {
+                    expanded = false
+                    onAddToQueue()
+                },
             )
         }
     }

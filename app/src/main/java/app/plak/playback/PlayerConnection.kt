@@ -208,7 +208,18 @@ class PlayerConnection(context: Context) {
         val metadata = player.mediaMetadata
         // Rebuilding the queue walks the whole playlist, so only do it when the playlist changed.
         val queue = if (queueChanged) {
-            (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).toSongOrNull() }
+            // One entry per playlist item, always: the UI addresses songs by their index here.
+            (0 until player.mediaItemCount).map { index ->
+                val item = player.getMediaItemAt(index)
+                item.toSongOrNull() ?: Song(
+                    videoId = item.mediaId,
+                    title = item.mediaMetadata.title?.toString().orEmpty(),
+                    artists = item.mediaMetadata.artist?.toString().orEmpty(),
+                    album = null,
+                    durationText = null,
+                    thumbnailUrl = item.mediaMetadata.artworkUri?.toString(),
+                )
+            }
         } else null
         _state.update {
             it.copy(

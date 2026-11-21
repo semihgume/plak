@@ -43,4 +43,31 @@
     <string name="copy_report">Copy report</string>
     <string name="clear_log">Clear log</string>
     <string name="report_copied">Report copied</string>
+    <string name="open_player">Open player</string>
+    <string name="collapse_player">Close player</string>
+    <string name="now_playing">Now playing</string>
+    <string name="next">Next</string>
+    <string name="previous">Previous</string>
+    <string name="song_position">Song position</string>
+    <string name="time_of">%1$s of %2$s</string>
+    <string name="shuffle_upcoming">Shuffle upcoming songs</string>
+    <string name="shuffled_upcoming">Upcoming songs shuffled</string>
+    <string name="repeat_off">Repeat off</string>
+    <string name="repeat_all">Repeat all</string>
+    <string name="repeat_one">Repeat this song</string>
+    <string name="queue">Queue</string>
+    <string name="open_queue">Open queue</string>
+    <plurals name="queue_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <string name="queue_empty">The queue is empty.</string>
+    <string name="remove_from_queue">Remove from queue</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="more_options">More options</string>
+    <string name="play_next">Play next</string>
+    <string name="add_to_queue">Add to queue</string>
+    <string name="playing_next">Playing next: %1$s</string>
+    <string name="added_to_queue">Added to queue: %1$s</string>
 </resources>

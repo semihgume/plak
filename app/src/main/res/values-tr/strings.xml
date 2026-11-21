@@ -43,4 +43,31 @@
     <string name="copy_report">Raporu kopyala</string>
     <string name="clear_log">Günlüğü temizle</string>
     <string name="report_copied">Rapor kopyalandı</string>
+    <string name="open_player">Oynatıcıyı aç</string>
+    <string name="collapse_player">Oynatıcıyı kapat</string>
+    <string name="now_playing">Şimdi çalıyor</string>
+    <string name="next">Sonraki</string>
+    <string name="previous">Önceki</string>
+    <string name="song_position">Şarkının konumu</string>
+    <string name="time_of">%1$s / %2$s</string>
+    <string name="shuffle_upcoming">Sıradaki şarkıları karıştır</string>
+    <string name="shuffled_upcoming">Sıradaki şarkılar karıştırıldı</string>
+    <string name="repeat_off">Tekrar kapalı</string>
+    <string name="repeat_all">Tümünü tekrarla</string>
+    <string name="repeat_one">Bu şarkıyı tekrarla</string>
+    <string name="queue">Çalma sırası</string>
+    <string name="open_queue">Çalma sırasını aç</string>
+    <plurals name="queue_count">
+        <item quantity="one">%d şarkı</item>
+        <item quantity="other">%d şarkı</item>
+    </plurals>
+    <string name="queue_empty">Çalma sırası boş.</string>
+    <string name="remove_from_queue">Sıradan kaldır</string>
+    <string name="move_up">Yukarı taşı</string>
+    <string name="move_down">Aşağı taşı</string>
+    <string name="more_options">Diğer seçenekler</string>
+    <string name="play_next">Sonra çal</string>
+    <string name="add_to_queue">Sıraya ekle</string>
+    <string name="playing_next">Sonra çalınacak: %1$s</string>
+    <string name="added_to_queue">Sıraya eklendi: %1$s</string>
 </resources>
