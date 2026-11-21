@@ -151,4 +151,10 @@
         <item quantity="one">Details of %d song updated</item>
         <item quantity="other">Details of %d songs updated</item>
     </plurals>
+    <!-- Shown on the car screen (Android Auto); keep them short. -->
+    <string name="auto_error_no_connection">No internet connection</string>
+    <string name="auto_error_song_unplayable">This song can’t be played</string>
+    <string name="auto_error_library_empty">Nothing to play yet. Play a song on your phone first.</string>
+    <string name="auto_error_nothing_here">Nothing to play here</string>
+    <string name="auto_error_failed">Couldn’t start playback</string>
 </resources>

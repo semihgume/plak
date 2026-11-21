@@ -5,27 +5,28 @@ package app.plak.playback
 import android.app.PendingIntent
 import androidx.annotation.OptIn
 import android.content.Intent
-import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import app.plak.PlakApp
+import app.plak.auto.AutoSupport
 import app.plak.diagnostics.AppLog
 import app.plak.ui.MainActivity
-import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
-import java.util.concurrent.Executor
 
-/** Owns the player and the media session; Media3 provides the media notification. */
-class PlaybackService : MediaSessionService() {
-    private var session: MediaSession? = null
+/**
+ * Owns the player and the media library session; Media3 provides the media notification. The
+ * library side (browse tree, search, voice requests, who may connect: Android Auto and other
+ * controllers) lives in [AutoSupport].
+ */
+class PlaybackService : MediaLibraryService() {
+    private var session: MediaLibrarySession? = null
+    private var auto: AutoSupport? = null
     private var loudness: LoudnessController? = null
     private var network: NetworkMonitor? = null
     private var recovery: PlaybackRecovery? = null
@@ -83,13 +84,16 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player)
+        val autoSupport = AutoSupport(this, container, player, queuePersistence)
+        auto = autoSupport
+        session = MediaLibrarySession.Builder(this, autoSupport.player, autoSupport.callback)
             .setSessionActivity(openApp)
-            .setCallback(SessionCallback(queuePersistence, ContextCompat.getMainExecutor(this)))
             .build()
+            .also { autoSupport.attach(it) }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    /** Every controller gets the session; [AutoSupport] decides in `onConnect` who is accepted. */
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player
@@ -116,67 +120,13 @@ class PlaybackService : MediaSessionService() {
         network = null
         loudness?.release()
         loudness = null
+        auto?.release()
+        auto = null
         session?.run {
             player.release()
             release()
         }
         session = null
         super.onDestroy()
-    }
-
-    private class SessionCallback(
-        private val persistence: QueuePersistence,
-        private val mainExecutor: Executor,
-    ) : MediaSession.Callback {
-        /**
-         * Media items arriving from controllers may lack their URI (it is not always carried
-         * across the session boundary); rebuild it from the media id, which is the video id.
-         */
-        override fun onAddMediaItems(
-            mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            mediaItems: MutableList<MediaItem>,
-        ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
-            mediaItems.map { item ->
-                if (item.localConfiguration != null) item
-                else item.buildUpon().setUri(YouTubeDataSource.uriFor(item.mediaId)).build()
-            }.toMutableList(),
-        )
-
-        /**
-         * A controller asked to play while the player has no queue (for example a headset or car
-         * "play" after the process died, if the saved queue was not restored yet): resume the
-         * saved queue. Media3 sets the items, prepares and plays when [isForPlayback] is true;
-         * otherwise only the current song is wanted, as metadata.
-         */
-        override fun onPlaybackResumption(
-            mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            isForPlayback: Boolean,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            AppLog.i("service", "playback resumption requested by ${controller.packageName} (for playback: $isForPlayback)")
-            return Futures.transform(
-                persistence.load(),
-                { saved ->
-                    if (saved == null) {
-                        AppLog.i("service", "nothing to resume")
-                        throw IllegalStateException("No saved queue")
-                    }
-                    val songs = saved.toSongs()
-                    AppLog.i("service", "resuming ${songs.size} songs at #${saved.currentIndex}")
-                    if (isForPlayback) {
-                        mediaSession.player.repeatMode = saved.repeatMode
-                        MediaSession.MediaItemsWithStartPosition(
-                            songs.map { it.toMediaItem() }, saved.currentIndex, saved.positionMs,
-                        )
-                    } else {
-                        MediaSession.MediaItemsWithStartPosition(
-                            listOf(songs[saved.currentIndex].toMediaItem()), 0, saved.positionMs,
-                        )
-                    }
-                },
-                mainExecutor,
-            )
-        }
     }
 }

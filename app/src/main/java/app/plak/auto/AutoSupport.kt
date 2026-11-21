@@ -1,0 +1,150 @@
+package app.plak.auto
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import android.os.SystemClock
+import androidx.annotation.DrawableRes
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import app.plak.AppContainer
+import app.plak.R
+import app.plak.diagnostics.AppLog
+import app.plak.innertube.InnerTube
+import app.plak.innertube.Song
+import app.plak.playback.QueuePersistence
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+
+/**
+ * Everything the media library session needs for Android Auto (and other browsing controllers,
+ * the assistant, Bluetooth), built in one place so [app.plak.playback.PlaybackService] stays thin:
+ * the session's [player] wrapper, the [callback], the like button and the browse change
+ * notifications. Main thread only.
+ */
+@UnstableApi
+class AutoSupport(
+    context: Context,
+    private val container: AppContainer,
+    /** The real player; recovery, autoplay and the rest keep listening to it directly. */
+    exoPlayer: Player,
+    persistence: QueuePersistence,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val res = context.resources
+
+    /** The player to give the session: errors carry short, localized messages. */
+    val player: Player = UserFacingErrorPlayer(exoPlayer) { error ->
+        when (UserFacingErrorPlayer.kindOf(error)) {
+            UserFacingErrorPlayer.Kind.NO_CONNECTION -> res.getString(R.string.auto_error_no_connection)
+            UserFacingErrorPlayer.Kind.SONG_UNPLAYABLE -> res.getString(R.string.auto_error_song_unplayable)
+        }
+    }
+
+    private val library = CarLibrary.of(container.library)
+    private val search = LibrarySessionCallback.SongSearch(scope, SystemClock::elapsedRealtime) { query ->
+        searchWithTimeout(container.innerTube, query)
+    }
+
+    private val likeButton = LikeButton(
+        player = exoPlayer,
+        favoriteIds = container.library.favoriteIds(),
+        toggleFavorite = { song -> container.library.toggleFavorite(song) },
+        labels = LikeButton.Labels(like = res.getString(R.string.like), unlike = res.getString(R.string.unlike)),
+        scope = scope,
+    )
+
+    private val tree = BrowseTree(
+        library = library,
+        labels = BrowseTree.Labels(
+            recentlyPlayed = res.getString(R.string.recently_played),
+            liked = res.getString(R.string.liked_songs),
+            playlists = res.getString(R.string.playlists),
+            songCount = { n -> res.getQuantityString(R.plurals.song_count, n, n) },
+        ),
+        artworkUri = { url -> ArtworkUris.contentUri(artworkAuthority(context), url)?.toUri() },
+        icons = BrowseTree.Icons(
+            recent = resourceUri(context, R.drawable.ic_auto_history),
+            liked = resourceUri(context, R.drawable.ic_auto_favorite),
+            playlists = resourceUri(context, R.drawable.ic_auto_playlists),
+            emptyPlaylist = resourceUri(context, R.drawable.ic_auto_music_note),
+        ),
+    )
+
+    val callback = LibrarySessionCallback(
+        ownPackage = context.packageName,
+        tree = tree,
+        resolver = PlayRequestResolver(library, search = search::search, savedQueue = { persistence.load().await() }),
+        search = search,
+        persistence = persistence,
+        likeButton = likeButton,
+        messages = LibrarySessionCallback.Messages(
+            noConnection = res.getString(R.string.auto_error_no_connection),
+            libraryEmpty = res.getString(R.string.auto_error_library_empty),
+            nothingHere = res.getString(R.string.auto_error_nothing_here),
+            failed = res.getString(R.string.auto_error_failed),
+            noResults = { query -> res.getString(R.string.search_empty, query) },
+        ),
+        scope = scope,
+        mainExecutor = ContextCompat.getMainExecutor(context),
+    )
+
+    private var notifier: BrowseChangeNotifier? = null
+
+    /** Starts the parts that need the built session. */
+    fun attach(session: MediaLibrarySession) {
+        likeButton.start(session)
+        notifier = BrowseChangeNotifier(
+            scope = scope,
+            recentlyPlayed = container.library.recentlyPlayed(CarLibrary.RECENT_LIMIT),
+            liked = container.library.favorites(),
+            playlists = container.library.playlists(),
+            onError = { e -> AppLog.e(TAG, "cannot watch the library for car updates", e) },
+        ) { parentId, count ->
+            try {
+                session.notifyChildrenChanged(parentId, count, null)
+            } catch (e: Exception) {
+                AppLog.e(TAG, "could not notify a folder change", e)
+            }
+        }.also { it.start() }
+    }
+
+    fun release() {
+        notifier?.stop()
+        notifier = null
+        likeButton.release()
+        scope.cancel()
+    }
+
+    private companion object {
+        const val TAG = "auto"
+
+        /** Voice and car searches give up after this long; the car shows "no connection". */
+        const val SEARCH_TIMEOUT_MS = 10_000L
+
+        fun artworkAuthority(context: Context) = "${context.packageName}.artwork"
+
+        fun resourceUri(context: Context, @DrawableRes id: Int): Uri = Uri.Builder()
+            .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
+            .authority(context.packageName)
+            .appendPath(context.resources.getResourceTypeName(id))
+            .appendPath(context.resources.getResourceEntryName(id))
+            .build()
+
+        suspend fun searchWithTimeout(innerTube: InnerTube, query: String): List<Song> =
+            withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) { innerTube.searchSongs(query) }
+            } ?: throw SearchTimeoutException()
+    }
+}
+
+/** A search took longer than the car should wait; treated like a network failure. */
+class SearchTimeoutException : IOException("Search timed out")

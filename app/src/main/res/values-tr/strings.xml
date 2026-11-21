@@ -151,4 +151,10 @@
         <item quantity="one">%d şarkının bilgileri güncellendi</item>
         <item quantity="other">%d şarkının bilgileri güncellendi</item>
     </plurals>
+    <!-- Araba ekranında (Android Auto) gösterilir; kısa tutun. -->
+    <string name="auto_error_no_connection">İnternet bağlantısı yok</string>
+    <string name="auto_error_song_unplayable">Bu şarkı çalınamıyor</string>
+    <string name="auto_error_library_empty">Henüz çalınacak bir şey yok. Önce telefonda bir şarkı çalın.</string>
+    <string name="auto_error_nothing_here">Burada çalınacak bir şey yok</string>
+    <string name="auto_error_failed">Çalma başlatılamadı</string>
 </resources>
