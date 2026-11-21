@@ -5,8 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ControllerPolicyTest {
-    private fun accepted(pkg: String, trusted: Boolean = false) =
-        ControllerPolicy.decide(pkg, ownPackage = "app.plak", isTrusted = trusted).accepted
+    private fun accepted(pkg: String, trusted: Boolean = false, system: Boolean = true) =
+        ControllerPolicy.decide(pkg, ownPackage = "app.plak", isTrusted = trusted, isSystemApp = { system }).accepted
 
     @Test
     fun ownAppIsAccepted() = assertTrue(accepted("app.plak"))
@@ -22,6 +22,16 @@ class ControllerPolicyTest {
         assertTrue(accepted("com.android.bluetooth"))
         assertTrue(accepted("com.google.android.wearable.app"))
     }
+
+    @Test
+    fun aKnownNameOnAnAppThatIsNotPartOfTheSystemIsRejectedUnlessTrusted() {
+        assertFalse(accepted("com.google.android.wearable.app", system = false))
+        assertFalse(accepted("com.google.android.projection.gearhead", system = false))
+        assertTrue(accepted("com.google.android.projection.gearhead", trusted = true, system = false))
+    }
+
+    @Test
+    fun ownAppDoesNotNeedToBeASystemApp() = assertTrue(accepted("app.plak", system = false))
 
     @Test
     fun platformControllersWithoutPackageNameAreAccepted() =

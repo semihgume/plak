@@ -11,7 +11,11 @@ package app.plak.auto
  *   `MEDIA_CONTENT_CONTROL` or `STATUS_BAR_SERVICE`, and apps with an enabled notification
  *   listener (the user granted them access to media sessions anyway);
  * - [KNOWN_CONTROLLERS], system and Google apps that drive media for the car, the assistant,
- *   Bluetooth and watches, in case they are not trusted on a given phone;
+ *   Bluetooth and watches, in case they are not trusted on a given phone, but only when the
+ *   package is part of the system image. A package name alone proves nothing: if, say, the
+ *   watch companion is not installed, any sideloaded app could carry its name. (Where these
+ *   apps come from the Play Store instead, they hold notification access when in use and are
+ *   therefore trusted by the rule above; Android Auto requires it during setup.)
  * - before Android 9 (API 28) platform controllers are reported without a package name
  *   ([LEGACY_UNKNOWN_PACKAGE]); refusing them would break Bluetooth and system controls there.
  *
@@ -35,10 +39,21 @@ object ControllerPolicy {
 
     data class Decision(val accepted: Boolean, val reason: String)
 
-    fun decide(packageName: String, ownPackage: String, isTrusted: Boolean): Decision = when {
+    /** [isSystemApp] tells whether the installed package of that name is part of the system image. */
+    fun decide(
+        packageName: String,
+        ownPackage: String,
+        isTrusted: Boolean,
+        isSystemApp: (String) -> Boolean,
+    ): Decision = when {
         packageName == ownPackage -> Decision(true, "own app")
         isTrusted -> Decision(true, "trusted by the system")
-        packageName in KNOWN_CONTROLLERS -> Decision(true, "known controller: ${KNOWN_CONTROLLERS.getValue(packageName)}")
+        packageName in KNOWN_CONTROLLERS ->
+            if (isSystemApp(packageName)) {
+                Decision(true, "known controller: ${KNOWN_CONTROLLERS.getValue(packageName)}")
+            } else {
+                Decision(false, "carries the name of a known controller but is not a system app and not trusted")
+            }
         packageName == LEGACY_UNKNOWN_PACKAGE -> Decision(true, "platform controller without package name (API < 28)")
         else -> Decision(false, "not trusted and not a known media controller")
     }

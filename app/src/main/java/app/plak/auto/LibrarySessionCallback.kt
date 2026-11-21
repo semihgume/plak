@@ -38,6 +38,7 @@ import java.util.concurrent.Executor
 @UnstableApi
 class LibrarySessionCallback(
     private val ownPackage: String,
+    private val isSystemApp: (String) -> Boolean,
     private val tree: BrowseTree,
     private val resolver: PlayRequestResolver,
     private val search: SongSearch,
@@ -63,7 +64,7 @@ class LibrarySessionCallback(
     // --- connection ---
 
     override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-        val decision = ControllerPolicy.decide(controller.packageName, ownPackage, controller.isTrusted)
+        val decision = ControllerPolicy.decide(controller.packageName, ownPackage, controller.isTrusted, isSystemApp)
         if (!decision.accepted) {
             AppLog.w(TAG, "rejected controller ${controller.packageName}: ${decision.reason}")
             return MediaSession.ConnectionResult.reject()

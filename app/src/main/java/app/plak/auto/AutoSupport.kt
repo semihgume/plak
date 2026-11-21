@@ -2,6 +2,8 @@ package app.plak.auto
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.pm.PackageManager
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.DrawableRes
@@ -81,6 +83,7 @@ class AutoSupport(
 
     val callback = LibrarySessionCallback(
         ownPackage = context.packageName,
+        isSystemApp = { packageName -> isSystemApp(context, packageName) },
         tree = tree,
         resolver = PlayRequestResolver(library, search = search::search, savedQueue = { persistence.load().await() }),
         search = search,
@@ -148,3 +151,11 @@ class AutoSupport(
 
 /** A search took longer than the car should wait; treated like a network failure. */
 class SearchTimeoutException : IOException("Search timed out")
+
+/** True if [packageName] is installed as part of the system image (also after a Play update). */
+private fun isSystemApp(context: Context, packageName: String): Boolean = try {
+    val flags = context.packageManager.getApplicationInfo(packageName, 0).flags
+    flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+} catch (_: PackageManager.NameNotFoundException) {
+    false
+}
