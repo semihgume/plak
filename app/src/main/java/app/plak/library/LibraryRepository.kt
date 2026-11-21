@@ -187,6 +187,15 @@ class LibraryRepository internal constructor(
         return dao.recentlyPlayed(limit).map { it.toSong() }
     }
 
+    /** Play count and last play of every song in the history, by video id; for sorting lists. */
+    fun playStats(): Flow<Map<String, PlayStats>> =
+        dao.observePlayStats().map { rows -> rows.toStats() }.distinctUntilChanged()
+
+    suspend fun getPlayStats(): Map<String, PlayStats> = dao.playStats().toStats()
+
+    private fun List<PlayStatsRow>.toStats(): Map<String, PlayStats> =
+        associate { it.videoId to PlayStats(it.plays, it.lastPlayedAt) }
+
     /** Records one play. History keeps the newest [HISTORY_LIMIT] plays. */
     suspend fun recordPlay(song: Song, playedAt: Long = clock()) {
         database.withTransaction {

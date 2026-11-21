@@ -168,3 +168,6 @@ internal fun PlaylistEntryRow.toEntry() = PlaylistEntry(
     addedAt = addedAt,
     song = Song(videoId, title, artists, album, durationText, thumbnailUrl, artistId, albumId),
 )
+
+/** Query result: plays of one song in the kept history. */
+internal data class PlayStatsRow(val videoId: String, val plays: Int, val lastPlayedAt: Long)

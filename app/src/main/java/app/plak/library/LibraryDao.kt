@@ -174,6 +174,12 @@ internal interface LibraryDao {
     )
     suspend fun recentlyPlayed(limit: Int): List<SongEntity>
 
+    @Query("SELECT videoId, COUNT(*) AS plays, MAX(playedAt) AS lastPlayedAt FROM history GROUP BY videoId")
+    fun observePlayStats(): Flow<List<PlayStatsRow>>
+
+    @Query("SELECT videoId, COUNT(*) AS plays, MAX(playedAt) AS lastPlayedAt FROM history GROUP BY videoId")
+    suspend fun playStats(): List<PlayStatsRow>
+
     // --- download pins ---
 
     @Query("SELECT videoId FROM pinned_songs")

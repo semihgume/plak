@@ -68,3 +68,6 @@ class InvalidBackupException(message: String, cause: Throwable? = null) : Illega
 
 /** No playlist has the given id (it may have been deleted). */
 class PlaylistNotFoundException(val playlistId: Long) : NoSuchElementException("No playlist with id $playlistId")
+
+/** How often a song was played and when last, counted over the play history that is kept. */
+data class PlayStats(val plays: Int, val lastPlayedAt: Long)

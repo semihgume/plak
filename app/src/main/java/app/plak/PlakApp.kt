@@ -21,6 +21,8 @@ import app.plak.playback.cache.AudioCaches
 import app.plak.search.PrefsSearchHistoryStorage
 import app.plak.search.SearchHistory
 import app.plak.settings.AppSettings
+import app.plak.sorting.ListSortPrefs
+import app.plak.sorting.ListSortStore
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -108,6 +110,9 @@ class AppContainer(context: Context) {
             // Turning the setting off deletes what was kept.
             scope.launch { settings.keepSearchHistory.collect { keep -> if (!keep) history.clear() } }
         }
+
+    /** The order chosen for each list of the library; remembered on the phone. */
+    val listSorts: ListSortPrefs = ListSortStore(context.getSharedPreferences(ListSortStore.FILE, Context.MODE_PRIVATE))
 
     /** Songs kept for offline play. */
     val downloads: Downloads get() = downloadEngine
