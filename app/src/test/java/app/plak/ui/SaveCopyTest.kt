@@ -1,5 +1,7 @@
 package app.plak.ui
 
+import app.plak.catalog.PLAYLIST_SONG_LIMIT
+import app.plak.catalog.collectPlaylistSongs
 import app.plak.innertube.NetworkException
 import app.plak.innertube.Song
 import app.plak.innertube.SongsPage
@@ -113,9 +115,9 @@ class SaveCopyTest {
         val vm = SaveCopyViewModel(catalog, writer, testScope())
         vm.save(SaveCopyViewModel.playlistKey("PL1"), "Huge", songs(1..100), continuation = "c1")
 
-        assertEquals(SAVE_COPY_LIMIT, written.single().second.size)
-        assertEquals(songs(1..SAVE_COPY_LIMIT), written.single().second)
-        assertEquals(SaveCopyEvent.Saved("Huge", 42L, SAVE_COPY_LIMIT, truncated = true), event(vm))
+        assertEquals(PLAYLIST_SONG_LIMIT, written.single().second.size)
+        assertEquals(songs(1..PLAYLIST_SONG_LIMIT), written.single().second)
+        assertEquals(SaveCopyEvent.Saved("Huge", 42L, PLAYLIST_SONG_LIMIT, truncated = true), event(vm))
     }
 
     @Test

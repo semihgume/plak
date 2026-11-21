@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.plak.PlakApp
+import app.plak.catalog.PLAYLIST_SONG_LIMIT
+import app.plak.catalog.collectPlaylistSongs
 import app.plak.diagnostics.AppLog
 import app.plak.innertube.CatalogApi
 import app.plak.innertube.Song
@@ -27,32 +29,6 @@ import kotlinx.coroutines.withContext
  * "Save to library" on an album or a service playlist: a copy of its songs as one of the user's
  * own playlists. The copy has no link to its source and does not follow later changes.
  */
-
-/** The songs of a service playlist, all pages loaded; [truncated] when it was cut at the limit. */
-data class CollectedSongs(val songs: List<Song>, val truncated: Boolean)
-
-/**
- * Loads the pages after [continuation] and appends them to [songs], stopping at [limit] songs.
- * Throws whatever [CatalogApi.playlistContinuation] throws, so a partial list is never returned.
- */
-suspend fun collectPlaylistSongs(
-    catalog: CatalogApi,
-    songs: List<Song>,
-    continuation: String?,
-    limit: Int = SAVE_COPY_LIMIT,
-): CollectedSongs {
-    val all = songs.toMutableList()
-    var next = continuation
-    while (next != null && all.size < limit) {
-        val page = catalog.playlistContinuation(next)
-        all += page.songs
-        next = page.continuation
-        // A page that adds nothing but points on would otherwise loop forever.
-        if (page.songs.isEmpty() && page.unavailableCount == 0) break
-    }
-    val truncated = all.size > limit || (next != null && all.size >= limit)
-    return CollectedSongs(all.take(limit), truncated)
-}
 
 /** Creates one of the user's playlists holding [songs] and returns its id; nothing is left behind on failure. */
 fun interface PlaylistWriter {
@@ -104,7 +80,7 @@ class SaveCopyViewModel(
     val events: Flow<SaveCopyEvent> = _events.receiveAsFlow()
 
     /**
-     * Saves [songs] and, when [continuation] is set, the pages after it (up to [SAVE_COPY_LIMIT]
+     * Saves [songs] and, when [continuation] is set, the pages after it (up to [PLAYLIST_SONG_LIMIT]
      * songs in all) as a new playlist named [name].
      */
     fun save(key: String, name: String, songs: List<Song>, continuation: String? = null) {
@@ -154,6 +130,3 @@ class SaveCopyViewModel(
         }
     }
 }
-
-/** The most songs "Save to library" copies from one service playlist. */
-const val SAVE_COPY_LIMIT = 2_000
