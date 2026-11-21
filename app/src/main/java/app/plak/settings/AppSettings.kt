@@ -30,9 +30,49 @@ class AppSettings(context: Context) {
         autoplayState.value = enabled
     }
 
-    private companion object {
-        const val FILE = "settings"
-        const val KEY_NORMALIZE_LOUDNESS = "normalize_loudness"
-        const val KEY_AUTOPLAY = "autoplay"
+    private val cacheLimitState = MutableStateFlow(prefs.getLong(KEY_CACHE_LIMIT, DEFAULT_CACHE_LIMIT_BYTES))
+
+    /** Size limit of the automatic cache of played songs, in bytes. Downloads do not count. */
+    val cacheLimitBytes: StateFlow<Long> = cacheLimitState.asStateFlow()
+
+    fun setCacheLimitBytes(bytes: Long) {
+        val limit = bytes.coerceAtLeast(MIN_CACHE_LIMIT_BYTES)
+        prefs.edit { putLong(KEY_CACHE_LIMIT, limit) }
+        cacheLimitState.value = limit
+    }
+
+    private val downloadOnWifiOnlyState = MutableStateFlow(prefs.getBoolean(KEY_DOWNLOAD_WIFI_ONLY, true))
+
+    /** Download only over unmetered networks. On by default. Playback is not affected. */
+    val downloadOnWifiOnly: StateFlow<Boolean> = downloadOnWifiOnlyState.asStateFlow()
+
+    fun setDownloadOnWifiOnly(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_DOWNLOAD_WIFI_ONLY, enabled) }
+        downloadOnWifiOnlyState.value = enabled
+    }
+
+    private val downloadLikedState = MutableStateFlow(prefs.getBoolean(KEY_DOWNLOAD_LIKED, false))
+
+    /** Keep every liked song downloaded, including songs liked later. Off by default. */
+    val downloadLiked: StateFlow<Boolean> = downloadLikedState.asStateFlow()
+
+    fun setDownloadLiked(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_DOWNLOAD_LIKED, enabled) }
+        downloadLikedState.value = enabled
+    }
+
+    companion object {
+        const val DEFAULT_CACHE_LIMIT_BYTES = 1024L * 1024 * 1024
+        const val MIN_CACHE_LIMIT_BYTES = 100L * 1024 * 1024
+
+        /** The choices offered in settings. */
+        val CACHE_LIMIT_CHOICES_BYTES = listOf(500L, 1024L, 4096L).map { it * 1024 * 1024 }
+
+        private const val FILE = "settings"
+        private const val KEY_NORMALIZE_LOUDNESS = "normalize_loudness"
+        private const val KEY_AUTOPLAY = "autoplay"
+        private const val KEY_CACHE_LIMIT = "cache_limit_bytes"
+        private const val KEY_DOWNLOAD_WIFI_ONLY = "download_wifi_only"
+        private const val KEY_DOWNLOAD_LIKED = "download_liked"
     }
 }

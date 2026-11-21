@@ -3,6 +3,8 @@ package app.plak
 import android.app.Application
 import android.content.Context
 import app.plak.diagnostics.AppLog
+import app.plak.downloads.Downloads
+import app.plak.downloads.NoDownloads
 import app.plak.innertube.InnerTube
 import app.plak.library.LibraryBackup
 import app.plak.library.LibraryRepository
@@ -41,6 +43,9 @@ class AppContainer(context: Context) {
     val library: LibraryRepository by lazy { LibraryRepository(database) }
 
     val libraryBackup: LibraryBackup by lazy { LibraryBackup(database) }
+
+    /** Songs kept for offline play. A placeholder until the download engine is wired in. */
+    val downloads: Downloads = NoDownloads
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
