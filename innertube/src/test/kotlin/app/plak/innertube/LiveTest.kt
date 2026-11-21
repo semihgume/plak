@@ -54,6 +54,22 @@ class LiveTest {
         assertEquals(206, code)
     }
 
+    @Test
+    fun d_radioReturnsSimilarSongsWithPaging() {
+        assumeTrue("live tests disabled", live)
+        val first = runBlocking { innerTube.radio("J7p4bzqLvCw") }
+        println("radio: ${first.songs.size} songs; seed: ${first.songs.first()}")
+        assertTrue("expected >= 20 songs, got ${first.songs.size}", first.songs.size >= 20)
+        assertEquals("J7p4bzqLvCw", first.songs.first().videoId)
+        val token = first.continuation
+        assertTrue("no continuation", token != null)
+        val second = runBlocking { innerTube.radioContinuation(token!!) }
+        println("radio continuation: ${second.songs.size} songs")
+        assertTrue("continuation returned no songs", second.songs.isNotEmpty())
+        val ids = (first.songs + second.songs).map { it.videoId }
+        assertEquals("repeated video ids", ids.size, ids.toSet().size)
+    }
+
     /** Every profile used for playback must serve the whole file, not just its beginning. */
     @Test
     fun c_everyPlaybackProfileServesTheWholeFile() {

@@ -13,6 +13,7 @@ class InnerTube(
 ) {
     private val visitorData = VisitorData(httpClient)
     private val searchApi = SearchApi(httpClient, visitorData, hl, gl)
+    private val radioApi = RadioApi(httpClient, visitorData, hl, gl)
     private val resolver = StreamResolver(
         playerApi = HttpPlayerApi(httpClient, visitorData, hl, gl),
         verifier = HttpStreamVerifier(httpClient),
@@ -20,6 +21,12 @@ class InnerTube(
 
     /** Songs matching [query] from the "Songs" tab of YouTube Music search. */
     suspend fun searchSongs(query: String): List<Song> = searchApi.searchSongs(query)
+
+    /** First page of the radio of [videoId]: similar songs, with the seed song itself first. */
+    suspend fun radio(videoId: String): RadioPage = radioApi.radio(videoId)
+
+    /** The page of a radio after the one that returned [continuation]. */
+    suspend fun radioContinuation(continuation: String): RadioPage = radioApi.radioContinuation(continuation)
 
     /**
      * A directly fetchable audio stream for [videoId], trying playback profiles in order and

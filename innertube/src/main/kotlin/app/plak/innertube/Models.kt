@@ -9,6 +9,9 @@ data class Song(
     val thumbnailUrl: String?,
 )
 
+/** One page of a song radio: [continuation] is null when there is nothing more to load. */
+data class RadioPage(val songs: List<Song>, val continuation: String?)
+
 /**
  * A directly fetchable audio file. Every request for [url] must carry a `Range` header no
  * larger than [maxRangeBytes] and should send [userAgent].
