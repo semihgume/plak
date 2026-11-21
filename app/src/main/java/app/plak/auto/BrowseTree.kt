@@ -37,8 +37,9 @@ import app.plak.library.PlaylistSummary
  * default recently played and downloaded songs come newest first, liked songs most recently liked
  * first. Catalog folders keep the service's order.
  *
- * Songs are list rows; playlists, albums and artists are grid tiles with their cover. Playlists,
- * albums and the recently played tile can also be played as a whole (they get a play button).
+ * Songs are list rows; playlists, albums and artists are grid tiles with their cover. Playlists
+ * and albums are browsable and playable; Android Auto plays such a tile from the top when it is
+ * tapped instead of opening it. The recently played tile is only browsable, so it opens its list.
  * Empty folders return an empty list (the car shows its own empty state). See [BrowseId] for the
  * ids.
  */
@@ -95,7 +96,7 @@ class BrowseTree(
     suspend fun item(id: String): MediaItem? = when (val parsed = BrowseId.parse(id)) {
         BrowseId.Root -> root()
         BrowseId.Liked, BrowseId.Playlists, BrowseId.Downloads, BrowseId.Explore -> rootChildren().firstOrNull { it.mediaId == id }
-        BrowseId.Recent -> recentItem(library.recentlyPlayed().isNotEmpty())
+        BrowseId.Recent -> recentItem()
         is BrowseId.Playlist -> library.playlists().firstOrNull { it.id == parsed.playlistId }?.let { playlistItem(it) }
         // A shelf past the end of the home page in memory is an empty folder, not an error.
         is BrowseId.HomeShelf -> catalog.content(parsed).let { shelfItem(parsed, it.title.ifEmpty { labels.explore }, it.thumbnailUrl) }
@@ -119,7 +120,7 @@ class BrowseTree(
     suspend fun children(parentId: String, page: Int, pageSize: Int, rootLimit: Int = ROOT_CHILDREN): List<MediaItem>? {
         val all: List<MediaItem> = when (val parsed = BrowseId.parse(parentId)) {
             BrowseId.Root -> rootChildren(rootLimit)
-            BrowseId.Playlists -> listOf(recentItem(library.recentlyPlayed().isNotEmpty())) +
+            BrowseId.Playlists -> listOf(recentItem()) +
                 library.playlistsInOrder().map { playlistItem(it) }
             // The first page is where the tab is opened: the moment to show a newer home page.
             BrowseId.Explore -> catalog.shelves(refresh = page == 0).mapIndexed { i, shelf -> shelfItem(BrowseId.HomeShelf(i), shelf) }
@@ -205,14 +206,17 @@ class BrowseTree(
     private fun shelfItem(id: BrowseId.HomeShelf, title: String, thumbnail: String?): MediaItem =
         folder(id, title, cover(thumbnail), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, tileStyle())
 
-    /** Recently played, as the first tile of the Playlists tab; playable like a playlist once it has songs. */
-    private fun recentItem(hasSongs: Boolean): MediaItem {
+    /**
+     * Recently played, as the first tile of the Playlists tab. Not playable as a whole: the car
+     * plays a browsable and playable tile on tap, and this list is for picking a song from.
+     */
+    private fun recentItem(): MediaItem {
         val metadata = MediaMetadata.Builder()
             .setTitle(labels.recentlyPlayed)
             .setArtworkUri(icons.recent)
             .setIsBrowsable(true)
-            .setIsPlayable(hasSongs)
-            .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
+            .setIsPlayable(false)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
             .setExtras(songListStyle().asGridTile())
             .build()
         return MediaItem.Builder().setMediaId(BrowseId.Recent.id).setMediaMetadata(metadata).build()

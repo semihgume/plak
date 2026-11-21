@@ -117,7 +117,8 @@ class BrowseTreeTest {
         assertEquals("Recently played", recent.title())
         assertEquals("history", recent.mediaMetadata.artworkUri?.lastPathSegment)
         assertEquals(true, recent.mediaMetadata.isBrowsable)
-        assertEquals(true, recent.mediaMetadata.isPlayable)
+        // Only browsable: the car would play a playable tile on tap instead of opening its list.
+        assertEquals(false, recent.mediaMetadata.isPlayable)
         // A grid tile like the playlists next to it; its own songs are a list.
         assertTrue(recent.isGridTile())
         assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM, recent.style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE))
