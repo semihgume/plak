@@ -49,6 +49,8 @@ fun SongListScreen(
     onPlay: (songs: List<Song>, index: Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
+    /** Shown above "Play" and "Shuffle" (the liked songs' download toggle). */
+    header: @Composable () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -70,7 +72,10 @@ fun SongListScreen(
                     contentPadding = padding.plusBottom(8.dp),
                 ) {
                     item(key = "header", contentType = "header") {
-                        PlayShuffleButtons(onPlay = { onPlay(songs, 0) }, onShuffle = { onShuffle(songs) })
+                        Column {
+                            header()
+                            PlayShuffleButtons(onPlay = { onPlay(songs, 0) }, onShuffle = { onShuffle(songs) })
+                        }
                     }
                     itemsIndexed(songs, key = { i, _ -> keys[i] }, contentType = { _, _ -> "song" }) { index, song ->
                         SongRow(
@@ -94,17 +99,18 @@ fun BackButton(onBack: () -> Unit) {
 
 /** "Play" and "Shuffle" side by side, at the top of a song list. */
 @Composable
-fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier) {
+fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Button(onClick = onPlay, modifier = Modifier.weight(1f), contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+        Button(onClick = onPlay, enabled = enabled, modifier = Modifier.weight(1f), contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
             Icon(painterResource(R.drawable.ic_play), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
             Text(stringResource(R.string.play), Modifier.padding(start = ButtonDefaults.IconSpacing))
         }
         OutlinedButton(
             onClick = onShuffle,
+            enabled = enabled,
             modifier = Modifier.weight(1f),
             contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
         ) {

@@ -157,4 +157,77 @@
     <string name="auto_error_library_empty">Nothing to play yet. Play a song on your phone first.</string>
     <string name="auto_error_nothing_here">Nothing to play here</string>
     <string name="auto_error_failed">Couldn’t start playback</string>
+    <!-- Downloads and storage -->
+    <string name="downloads">Downloads</string>
+    <string name="download">Download</string>
+    <string name="remove_download">Remove download</string>
+    <string name="remove">Remove</string>
+    <string name="kept_with_liked">Downloaded with liked songs</string>
+    <string name="kept_with_playlist">Downloaded with a playlist</string>
+    <string name="download_state_none">Not downloaded</string>
+    <string name="download_state_downloaded">Downloaded</string>
+    <string name="download_state_downloading">Downloading, %1$d%%</string>
+    <string name="download_state_queued">Waiting to download</string>
+    <string name="download_state_failed">Download failed</string>
+    <string name="download_percent">%1$d%%</string>
+    <string name="download_waiting">Waiting</string>
+    <string name="download_failed_short">Failed</string>
+    <string name="download_summary_hint">Play these songs without a connection</string>
+    <plurals name="download_summary_all">
+        <item quantity="one">The song is downloaded</item>
+        <item quantity="other">All %d songs downloaded</item>
+    </plurals>
+    <plurals name="download_summary_partial">
+        <item quantity="one">%1$d of %2$d song downloaded</item>
+        <item quantity="other">%1$d of %2$d songs downloaded</item>
+    </plurals>
+    <plurals name="download_summary_failed">
+        <item quantity="one">%d failed</item>
+        <item quantity="other">%d failed</item>
+    </plurals>
+    <string name="download_summary_with_failed">%1$s · %2$s</string>
+    <string name="download_liked">Download liked songs</string>
+    <string name="download_liked_summary">Keep every liked song on the phone, including songs you like later.</string>
+    <string name="download_wifi_only">Download over Wi-Fi only</string>
+    <string name="download_wifi_only_summary">Downloads wait for Wi-Fi. Playing is not affected.</string>
+    <string name="remove_downloads_title">Remove downloads?</string>
+    <string name="remove_playlist_downloads_text">The songs of “%1$s” will be deleted from this phone, unless they are downloaded for another reason. The playlist stays.</string>
+    <string name="remove_liked_downloads_text">Liked songs will be deleted from this phone, unless they are downloaded for another reason. They stay liked.</string>
+    <string name="downloads_empty">Nothing downloaded yet. Downloaded songs play without a connection. Choose Download from a song’s ⋮ menu, or turn on Download on a playlist or on Liked songs.</string>
+    <string name="downloads_count_size">%1$s · %2$s</string>
+    <plurals name="downloads_downloading">
+        <item quantity="one">%d downloading</item>
+        <item quantity="other">%d downloading</item>
+    </plurals>
+    <plurals name="downloads_waiting">
+        <item quantity="one">%d waiting</item>
+        <item quantity="other">%d waiting</item>
+    </plurals>
+    <plurals name="downloads_failed">
+        <item quantity="one">%d download failed</item>
+        <item quantity="other">%d downloads failed</item>
+    </plurals>
+    <string name="downloads_wifi_hint">Downloads wait for Wi-Fi. You can change this in Settings.</string>
+    <string name="retry_failed">Retry failed</string>
+    <string name="retry_download">Retry download</string>
+    <string name="remove_all_downloads">Remove all downloads</string>
+    <string name="remove_all_downloads_title">Remove all downloads?</string>
+    <string name="remove_all_downloads_text">Every downloaded song will be deleted from this phone, and playlists and liked songs stop downloading. Your library is not changed.</string>
+    <string name="download_added_message">Downloading: %1$s</string>
+    <string name="download_removed_message">Download removed: %1$s</string>
+    <string name="kept_with_liked_message">“%1$s” is downloaded with your liked songs. Turn off “Download liked songs” to remove it.</string>
+    <string name="kept_with_playlist_message">“%1$s” is downloaded with a playlist. Turn off that playlist’s download to remove it.</string>
+    <string name="retrying_downloads_message">Retrying failed downloads</string>
+    <string name="all_downloads_removed_message">All downloads removed</string>
+    <string name="cache_cleared_message">Cache cleared</string>
+    <string name="download_error_message">Could not change downloads: %1$s</string>
+    <string name="settings_storage">Storage</string>
+    <string name="storage_downloads">Downloads</string>
+    <string name="storage_cache">Cache</string>
+    <string name="storage_cache_value">%1$s of %2$s</string>
+    <string name="cache_limit">Cache size</string>
+    <string name="cache_limit_summary">Up to %1$s of recently played songs are kept so they start faster and use less data. Downloads do not count.</string>
+    <string name="clear_cache">Clear cache</string>
+    <string name="clear_cache_title">Clear the cache?</string>
+    <string name="clear_cache_text">Songs you played recently will load from the network again. Downloads stay.</string>
 </resources>

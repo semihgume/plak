@@ -49,6 +49,8 @@ class SongActions(
     /** Opens the "add to playlist" picker for the song. */
     val addToPlaylist: (Song) -> Unit,
     val setLiked: (Song, Boolean) -> Unit,
+    /** Pins ("Download") or unpins ("Remove download") the song on its own. */
+    val setDownloaded: (Song, Boolean) -> Unit,
 )
 
 val LocalSongActions = staticCompositionLocalOf<SongActions> { error("No SongActions provided") }
@@ -59,10 +61,14 @@ data class RowAction(val label: String, val onClick: () -> Unit)
 
 /**
  * The one song row of the app: artwork, title, details and the overflow menu. [trailing] adds
- * controls after the menu (a drag handle). [onClick] null makes the row not clickable.
+ * controls after the menu (a drag handle). [onClick] null makes the row not clickable. A small
+ * mark before the details shows the song's download state (see [DownloadBadge]).
  *
  * @param queueActions show "Play next" and "Add to queue" in the menu.
+ * @param extraActions shown after the common entries.
  * @param removeAction shown last in the menu.
+ * @param downloadDetails say the download's size or state in words next to its mark (Downloads screen).
+ * @param downloadedBytes the size shown with [downloadDetails] once the song is downloaded.
  */
 @Composable
 fun SongRow(
@@ -76,7 +82,10 @@ fun SongRow(
     artworkSize: Dp = 52.dp,
     showAlbum: Boolean = true,
     queueActions: Boolean = true,
+    extraActions: List<RowAction> = emptyList(),
     removeAction: RowAction? = null,
+    downloadDetails: Boolean = false,
+    downloadedBytes: Long? = null,
     accessibilityActions: List<CustomAccessibilityAction> = emptyList(),
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
@@ -106,17 +115,21 @@ fun SongRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    listOfNotNull(song.artists, song.album.takeIf { showAlbum }, song.durationText)
-                        .filter { it.isNotBlank() }
-                        .joinToString(" • "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Reads only this song's download state, so progress ticks recompose the mark alone.
+                    DownloadBadge(song.videoId, showText = downloadDetails, bytes = downloadedBytes)
+                    Text(
+                        listOfNotNull(song.artists, song.album.takeIf { showAlbum }, song.durationText)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" • "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            SongMenu(song, liked, enabled, queueActions, removeAction)
+            SongMenu(song, liked, enabled, queueActions, removeAction, extraActions)
             trailing()
         }
     }
@@ -130,6 +143,7 @@ fun SongMenu(
     enabled: Boolean = true,
     queueActions: Boolean = true,
     removeAction: RowAction? = null,
+    extraActions: List<RowAction> = emptyList(),
 ) {
     val actions = LocalSongActions.current
     var expanded by remember { mutableStateOf(false) }
@@ -147,11 +161,32 @@ fun SongMenu(
             MenuEntry(stringResource(if (liked) R.string.unlike else R.string.like), close) {
                 actions.setLiked(song, !liked)
             }
+            DownloadMenuEntry(song, liked, close, actions)
+            extraActions.forEach { MenuEntry(it.label, close, it.onClick) }
             if (removeAction != null) {
                 HorizontalDivider()
                 MenuEntry(removeAction.label, close, removeAction.onClick)
             }
         }
+    }
+}
+
+/**
+ * "Download" or "Remove download" for the song's own pin. A song kept through a downloaded
+ * playlist or the liked songs has no pin to remove, so the entry says why it is kept instead
+ * (disabled) rather than offering a removal that would do nothing.
+ */
+@Composable
+private fun DownloadMenuEntry(song: Song, liked: Boolean, close: () -> Unit, actions: SongActions) {
+    val action by rememberSongDownloadAction(song.videoId, liked)
+    when (action) {
+        SongDownloadAction.DOWNLOAD -> MenuEntry(stringResource(R.string.download), close) { actions.setDownloaded(song, true) }
+        SongDownloadAction.REMOVE ->
+            MenuEntry(stringResource(R.string.remove_download), close) { actions.setDownloaded(song, false) }
+        SongDownloadAction.KEPT_WITH_LIKED ->
+            DropdownMenuItem(text = { Text(stringResource(R.string.kept_with_liked)) }, onClick = {}, enabled = false)
+        SongDownloadAction.KEPT_WITH_PLAYLIST ->
+            DropdownMenuItem(text = { Text(stringResource(R.string.kept_with_playlist)) }, onClick = {}, enabled = false)
     }
 }
 

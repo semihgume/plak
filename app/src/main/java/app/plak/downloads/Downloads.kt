@@ -48,7 +48,10 @@ interface Downloads {
 
     suspend fun setPlaylistPinned(playlistId: Long, pinned: Boolean)
 
-    /** Tries failed downloads again. */
+    /** Tries the failed download of one song again. Does nothing if that song has not failed. */
+    suspend fun retry(videoId: String)
+
+    /** Tries every failed download again. */
     suspend fun retryFailed()
 
     /** Unpins every song and playlist and turns "download liked songs" off, deleting all downloads. */
@@ -69,6 +72,7 @@ object NoDownloads : Downloads {
     override suspend fun setSongPinned(song: Song, pinned: Boolean) = Unit
     override fun pinnedPlaylistIds(): Flow<Set<Long>> = flowOf(emptySet())
     override suspend fun setPlaylistPinned(playlistId: Long, pinned: Boolean) = Unit
+    override suspend fun retry(videoId: String) = Unit
     override suspend fun retryFailed() = Unit
     override suspend fun removeAll() = Unit
     override val storage: Flow<StorageUse> = flowOf(StorageUse(0, 0, 0))

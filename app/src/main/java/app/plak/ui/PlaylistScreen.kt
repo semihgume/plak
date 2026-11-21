@@ -56,6 +56,9 @@ fun PlaylistScreen(
     onDelete: () -> Unit,
     onRemoveEntry: (entryId: Long) -> Unit,
     onMove: (from: Int, to: Int) -> Unit,
+    /** Whether the whole playlist is kept for offline play. */
+    downloadPinned: Boolean,
+    onDownloadChange: (Boolean) -> Unit,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
@@ -115,6 +118,16 @@ fun PlaylistScreen(
         ) {
             item(key = "header", contentType = "header") {
                 PlaylistHeader(playlist)
+            }
+            item(key = "download", contentType = "download") {
+                val ids = remember(entries) { entries.map { it.song.videoId }.distinct() }
+                DownloadToggleRow(
+                    title = stringResource(R.string.download),
+                    checked = downloadPinned,
+                    videoIds = ids,
+                    onCheckedChange = onDownloadChange,
+                    confirmOffText = stringResource(R.string.remove_playlist_downloads_text, playlist.name),
+                )
             }
             if (entries.isEmpty()) {
                 item(key = "empty", contentType = "empty") {

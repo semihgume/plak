@@ -92,6 +92,15 @@ fun AppRoot(
     val playerState by playerConnection.state.collectAsStateWithLifecycle()
     val favoriteIds by library.favoriteIds.collectAsStateWithLifecycle()
     val pickerSongs by library.playlistPicker.collectAsStateWithLifecycle()
+    val downloads: DownloadsViewModel = viewModel(factory = DownloadsViewModel.Factory)
+    // Held as State objects, never read here: the states change on every progress tick, and only
+    // the song rows that show a changed song should recompose (see DownloadUi).
+    val downloadStates = downloads.states.collectAsStateWithLifecycle()
+    val pinnedSongIds = downloads.pinnedSongIds.collectAsStateWithLifecycle()
+    val downloadLikedState = settings.downloadLiked.collectAsStateWithLifecycle()
+    val downloadUi = remember(downloadStates, pinnedSongIds, downloadLikedState) {
+        DownloadUi(downloadStates, pinnedSongIds, downloadLikedState)
+    }
     val resources = LocalResources.current
     val navController = rememberNavController()
 
@@ -131,13 +140,16 @@ fun AppRoot(
     LaunchedEffect(library) {
         library.events.collect { showMessage(it.message(resources)) }
     }
+    LaunchedEffect(downloads) {
+        downloads.events.collect { showMessage(it.message(resources)) }
+    }
 
     val playList: (List<Song>, Int) -> Unit = { songs, index ->
         askForNotificationsOnce()
         playerConnection.playAll(songs, index)
     }
     val shuffle: (List<Song>) -> Unit = { songs -> if (songs.isNotEmpty()) playList(songs.shuffled(), 0) }
-    val songActions = remember(playerConnection, library, resources) {
+    val songActions = remember(playerConnection, library, downloads, resources) {
         SongActions(
             playNext = { song ->
                 askForNotificationsOnce()
@@ -151,6 +163,7 @@ fun AppRoot(
             },
             addToPlaylist = { song -> library.openPlaylistPicker(listOf(song)) },
             setLiked = library::setLiked,
+            setDownloaded = downloads::setSongPinned,
         )
     }
 
@@ -164,7 +177,7 @@ fun AppRoot(
         )
     }
 
-    CompositionLocalProvider(LocalSongActions provides songActions) {
+    CompositionLocalProvider(LocalSongActions provides songActions, LocalDownloadUi provides downloadUi) {
         Box(Modifier.fillMaxSize()) {
             val backStackEntry by navController.currentBackStackEntryAsState()
             val destination = backStackEntry?.destination
@@ -225,11 +238,14 @@ fun AppRoot(
                         composable<LibraryRoute> { entry ->
                             val favorites by library.favorites.collectAsStateWithLifecycle()
                             val playlists by library.playlists.collectAsStateWithLifecycle()
+                            val downloadedSongs by downloads.songs.collectAsStateWithLifecycle()
                             LibraryScreen(
                                 likedCount = favorites?.size,
                                 playlists = playlists,
                                 onOpenLiked = dropUnlessResumed { navController.navigate(LikedSongsRoute) },
                                 onOpenRecentlyPlayed = dropUnlessResumed { navController.navigate(RecentlyPlayedRoute) },
+                                downloadCount = downloadedSongs?.size,
+                                onOpenDownloads = dropUnlessResumed { navController.navigate(DownloadsRoute) },
                                 onOpenPlaylist = { id ->
                                     // Like dropUnlessResumed: a double tap opens it once.
                                     if (entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
@@ -242,6 +258,7 @@ fun AppRoot(
                         }
                         composable<LikedSongsRoute> {
                             val favorites by library.favorites.collectAsStateWithLifecycle()
+                            val downloadLiked by downloadLikedState
                             SongListScreen(
                                 title = stringResource(R.string.liked_songs),
                                 songs = favorites,
@@ -250,6 +267,16 @@ fun AppRoot(
                                 onBack = dropUnlessResumed { navController.popBackStack() },
                                 onPlay = playList,
                                 onShuffle = shuffle,
+                                header = {
+                                    val ids = remember(favorites) { favorites.orEmpty().map { it.videoId } }
+                                    DownloadToggleRow(
+                                        title = stringResource(R.string.download_liked),
+                                        checked = downloadLiked,
+                                        videoIds = ids,
+                                        onCheckedChange = downloads::setDownloadLiked,
+                                        confirmOffText = stringResource(R.string.remove_liked_downloads_text),
+                                    )
+                                },
                             )
                         }
                         composable<RecentlyPlayedRoute> {
@@ -284,9 +311,27 @@ fun AppRoot(
                                 },
                             )
                         }
+                        composable<DownloadsRoute> {
+                            val songs by downloads.songs.collectAsStateWithLifecycle()
+                            val storage by downloads.storage.collectAsStateWithLifecycle()
+                            val wifiOnly by settings.downloadOnWifiOnly.collectAsStateWithLifecycle()
+                            DownloadsScreen(
+                                songs = songs,
+                                storage = storage,
+                                favoriteIds = favoriteIds,
+                                downloadOnWifiOnly = wifiOnly,
+                                onBack = dropUnlessResumed { navController.popBackStack() },
+                                onPlay = playList,
+                                onShuffle = shuffle,
+                                onRetry = downloads::retry,
+                                onRetryFailed = downloads::retryFailed,
+                                onRemoveAll = downloads::removeAll,
+                            )
+                        }
                         composable<PlaylistRoute> {
                             val playlistVm: PlaylistViewModel = viewModel(factory = PlaylistViewModel.Factory)
                             val state by playlistVm.state.collectAsStateWithLifecycle()
+                            val pinnedPlaylists by downloads.pinnedPlaylistIds.collectAsStateWithLifecycle()
                             val back = dropUnlessResumed { navController.popBackStack() }
                             // Deleted (here or by a restore elsewhere): leave, but only if this
                             // screen is still the current one.
@@ -305,6 +350,8 @@ fun AppRoot(
                                 },
                                 onRemoveEntry = library::removeFromPlaylist,
                                 onMove = { from, to -> library.moveInPlaylist(playlistVm.playlistId, from, to) },
+                                downloadPinned = playlistVm.playlistId in pinnedPlaylists,
+                                onDownloadChange = { pinned -> downloads.setPlaylistPinned(playlistVm.playlistId, pinned) },
                             )
                         }
                     }
@@ -318,6 +365,10 @@ fun AppRoot(
                         val normalizeLoudness by settings.normalizeLoudness.collectAsStateWithLifecycle()
                         val autoplay by settings.autoplay.collectAsStateWithLifecycle()
                         val backup by library.backupState.collectAsStateWithLifecycle()
+                        val storageUse by downloads.storage.collectAsStateWithLifecycle()
+                        val cacheLimit by settings.cacheLimitBytes.collectAsStateWithLifecycle()
+                        val wifiOnly by settings.downloadOnWifiOnly.collectAsStateWithLifecycle()
+                        val downloadLiked by downloadLikedState
                         val exportLauncher = rememberLauncherForActivityResult(
                             ActivityResultContracts.CreateDocument(BACKUP_MIME_TYPE),
                         ) { uri -> if (uri != null) library.exportTo(uri) }
@@ -334,6 +385,17 @@ fun AppRoot(
                             onAutoplayChange = settings::setAutoplay,
                             normalizeLoudness = normalizeLoudness,
                             onNormalizeLoudnessChange = settings::setNormalizeLoudness,
+                            storage = StorageSettingsState(storageUse, cacheLimit, wifiOnly, downloadLiked),
+                            onCacheLimitChange = settings::setCacheLimitBytes,
+                            onClearCache = downloads::clearCache,
+                            onDownloadOnWifiOnlyChange = settings::setDownloadOnWifiOnly,
+                            onDownloadLikedChange = downloads::setDownloadLiked,
+                            // Read at the moment the switch is turned off; reading the states here
+                            // would recompose settings on every progress tick.
+                            likedDownloadsExist = {
+                                val progress = downloadProgress(favoriteIds, downloadStates.value)
+                                confirmTurningOff(progress)
+                            },
                             onBack = dropUnlessResumed { navController.popBackStack() },
                             onRunSelfTest = diagnostics::runSelfTest,
                             onCopyReport = { copyReport(diagnostics.report()) },
@@ -376,6 +438,7 @@ fun AppRoot(
                     liked = current != null && current.videoId in favoriteIds,
                     onToggleLike = { current?.let { library.setLiked(it, it.videoId !in favoriteIds) } },
                     onAddToPlaylist = { current?.let { library.openPlaylistPicker(listOf(it)) } },
+                    onDownload = { current?.let { downloads.toggleSong(it, it.videoId in favoriteIds) } },
                     modifier = if (showQueue) Modifier.clearAndSetSemantics {} else Modifier,
                 )
             }
@@ -463,6 +526,17 @@ private fun LibraryEvent.message(resources: Resources): String = when (this) {
     LibraryEvent.HistoryCleared -> resources.getString(R.string.history_cleared_message)
     LibraryEvent.BackupSaved -> resources.getString(R.string.backup_saved_message)
     is LibraryEvent.Failed -> resources.getString(R.string.library_error_message, detail)
+}
+
+private fun DownloadEvent.message(resources: Resources): String = when (this) {
+    is DownloadEvent.SongAdded -> resources.getString(R.string.download_added_message, title)
+    is DownloadEvent.SongRemoved -> resources.getString(R.string.download_removed_message, title)
+    is DownloadEvent.KeptWithLiked -> resources.getString(R.string.kept_with_liked_message, title)
+    is DownloadEvent.KeptWithPlaylist -> resources.getString(R.string.kept_with_playlist_message, title)
+    DownloadEvent.Retrying -> resources.getString(R.string.retrying_downloads_message)
+    DownloadEvent.AllRemoved -> resources.getString(R.string.all_downloads_removed_message)
+    DownloadEvent.CacheCleared -> resources.getString(R.string.cache_cleared_message)
+    is DownloadEvent.Failed -> resources.getString(R.string.download_error_message, detail)
 }
 
 private const val TRANSITION_MS = 200

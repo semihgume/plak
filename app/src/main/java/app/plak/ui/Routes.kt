@@ -20,6 +20,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object LikedSongsRoute
 @Serializable data object RecentlyPlayedRoute
 @Serializable data class PlaylistRoute(val id: Long)
+@Serializable data object DownloadsRoute
 
 @Serializable data object SettingsRoute
 

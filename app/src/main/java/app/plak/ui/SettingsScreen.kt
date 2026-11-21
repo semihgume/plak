@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -24,12 +27,17 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,14 +51,24 @@ import androidx.compose.ui.unit.dp
 import app.plak.R
 import app.plak.diagnostics.BuildInfo
 import app.plak.diagnostics.LogEntry
+import app.plak.downloads.StorageUse
 import app.plak.innertube.LogLevel
 import app.plak.innertube.SelfTest
+import app.plak.settings.AppSettings
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
+/** What the Storage section shows. [use] is null until the first figures arrive. */
+data class StorageSettingsState(
+    val use: StorageUse?,
+    val cacheLimitBytes: Long,
+    val downloadOnWifiOnly: Boolean,
+    val downloadLiked: Boolean,
+)
+
 /**
- * Settings: playback toggles, the library backup, then Diagnostics (what the app is using, the last error, a
+ * Settings: playback toggles, storage (downloads and the cache), the library backup, then Diagnostics (what the app is using, the last error, a
  * self-test and the event log, with "copy report" for bug reports).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +83,14 @@ fun SettingsScreen(
     onAutoplayChange: (Boolean) -> Unit,
     normalizeLoudness: Boolean,
     onNormalizeLoudnessChange: (Boolean) -> Unit,
+    storage: StorageSettingsState,
+    onCacheLimitChange: (Long) -> Unit,
+    onClearCache: () -> Unit,
+    onDownloadOnWifiOnlyChange: (Boolean) -> Unit,
+    /** Turning it off is confirmed first when [likedDownloadsExist] says something would be deleted. */
+    onDownloadLikedChange: (Boolean) -> Unit,
+    /** Read when the switch is turned off, not during composition. */
+    likedDownloadsExist: () -> Boolean,
     onBack: () -> Unit,
     onRunSelfTest: () -> Unit,
     /** Copies the report; returns true when the app should confirm it (the system does on Android 13+). */
@@ -111,6 +137,10 @@ fun SettingsScreen(
                     onCheckedChange = onNormalizeLoudnessChange,
                 )
             }
+
+            storageSection(
+                storage, onCacheLimitChange, onClearCache, onDownloadOnWifiOnlyChange, onDownloadLikedChange, likedDownloadsExist,
+            )
 
             item { SectionHeader(stringResource(R.string.settings_library)) }
             item {
@@ -244,6 +274,138 @@ private fun importSummaryLine(item: ImportSummaryItem, count: Int): String = plu
     count,
     count,
 )
+
+private fun LazyListScope.storageSection(
+    state: StorageSettingsState,
+    onCacheLimitChange: (Long) -> Unit,
+    onClearCache: () -> Unit,
+    onDownloadOnWifiOnlyChange: (Boolean) -> Unit,
+    onDownloadLikedChange: (Boolean) -> Unit,
+    likedDownloadsExist: () -> Boolean,
+) {
+    item { SectionHeader(stringResource(R.string.settings_storage)) }
+    item {
+        SwitchRow(
+            title = stringResource(R.string.download_wifi_only),
+            summary = stringResource(R.string.download_wifi_only_summary),
+            checked = state.downloadOnWifiOnly,
+            onCheckedChange = onDownloadOnWifiOnlyChange,
+        )
+    }
+    item {
+        var confirming by rememberSaveable { mutableStateOf(false) }
+        if (confirming) {
+            ConfirmDialog(
+                title = stringResource(R.string.remove_downloads_title),
+                text = stringResource(R.string.remove_liked_downloads_text),
+                confirmLabel = stringResource(R.string.remove),
+                onConfirm = {
+                    confirming = false
+                    onDownloadLikedChange(false)
+                },
+                onDismiss = { confirming = false },
+            )
+        }
+        SwitchRow(
+            title = stringResource(R.string.download_liked),
+            summary = stringResource(R.string.download_liked_summary),
+            checked = state.downloadLiked,
+            onCheckedChange = { on -> if (!on && likedDownloadsExist()) confirming = true else onDownloadLikedChange(on) },
+        )
+    }
+    item {
+        InfoRow(
+            stringResource(R.string.storage_downloads),
+            state.use?.let { formatSize(it.downloadBytes) } ?: "…",
+        )
+    }
+    item {
+        InfoRow(
+            stringResource(R.string.storage_cache),
+            state.use?.let {
+                stringResource(R.string.storage_cache_value, formatSize(it.cacheBytes), formatSize(state.cacheLimitBytes))
+            } ?: "…",
+        )
+    }
+    item {
+        var choosing by rememberSaveable { mutableStateOf(false) }
+        if (choosing) {
+            CacheLimitDialog(
+                current = state.cacheLimitBytes,
+                onChoose = {
+                    choosing = false
+                    onCacheLimitChange(it)
+                },
+                onDismiss = { choosing = false },
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button) { choosing = true }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text(stringResource(R.string.cache_limit), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.cache_limit_summary, formatSize(state.cacheLimitBytes)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    item {
+        var confirming by rememberSaveable { mutableStateOf(false) }
+        if (confirming) {
+            ConfirmDialog(
+                title = stringResource(R.string.clear_cache_title),
+                text = stringResource(R.string.clear_cache_text),
+                confirmLabel = stringResource(R.string.clear),
+                onConfirm = {
+                    confirming = false
+                    onClearCache()
+                },
+                onDismiss = { confirming = false },
+            )
+        }
+        OutlinedButton(
+            onClick = { confirming = true },
+            enabled = state.use == null || state.use.cacheBytes > 0,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        ) { Text(stringResource(R.string.clear_cache)) }
+    }
+}
+
+/** The cache limit as a choice among [AppSettings.CACHE_LIMIT_CHOICES_BYTES]. */
+@Composable
+private fun CacheLimitDialog(current: Long, onChoose: (Long) -> Unit, onDismiss: () -> Unit) {
+    val options = remember(current) { cacheLimitOptions(current, AppSettings.CACHE_LIMIT_CHOICES_BYTES) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.cache_limit)) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                options.forEach { bytes ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = bytes == current, role = Role.RadioButton) { onChoose(bytes) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = bytes == current, onClick = null)
+                        Text(
+                            formatSize(bytes),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(start = 16.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
 
 private fun LazyListScope.selfTestSection(state: SelfTestUiState, onRun: () -> Unit) {
     item {

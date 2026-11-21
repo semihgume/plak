@@ -157,4 +157,77 @@
     <string name="auto_error_library_empty">Henüz çalınacak bir şey yok. Önce telefonda bir şarkı çalın.</string>
     <string name="auto_error_nothing_here">Burada çalınacak bir şey yok</string>
     <string name="auto_error_failed">Çalma başlatılamadı</string>
+    <!-- İndirilenler ve depolama -->
+    <string name="downloads">İndirilenler</string>
+    <string name="download">İndir</string>
+    <string name="remove_download">İndirmeyi kaldır</string>
+    <string name="remove">Kaldır</string>
+    <string name="kept_with_liked">Beğendiklerimle birlikte indirildi</string>
+    <string name="kept_with_playlist">Bir çalma listesiyle birlikte indirildi</string>
+    <string name="download_state_none">İndirilmedi</string>
+    <string name="download_state_downloaded">İndirildi</string>
+    <string name="download_state_downloading">İndiriliyor, %%%1$d</string>
+    <string name="download_state_queued">İndirilmeyi bekliyor</string>
+    <string name="download_state_failed">İndirilemedi</string>
+    <string name="download_percent">%%%1$d</string>
+    <string name="download_waiting">Bekliyor</string>
+    <string name="download_failed_short">İndirilemedi</string>
+    <string name="download_summary_hint">Bu şarkıları bağlantı olmadan çalın</string>
+    <plurals name="download_summary_all">
+        <item quantity="one">Şarkı indirildi</item>
+        <item quantity="other">%d şarkının hepsi indirildi</item>
+    </plurals>
+    <plurals name="download_summary_partial">
+        <item quantity="one">%2$d şarkıdan %1$d tanesi indirildi</item>
+        <item quantity="other">%2$d şarkıdan %1$d tanesi indirildi</item>
+    </plurals>
+    <plurals name="download_summary_failed">
+        <item quantity="one">%d tanesi indirilemedi</item>
+        <item quantity="other">%d tanesi indirilemedi</item>
+    </plurals>
+    <string name="download_summary_with_failed">%1$s · %2$s</string>
+    <string name="download_liked">Beğendiklerimi indir</string>
+    <string name="download_liked_summary">Beğendiğiniz her şarkı telefonda tutulur; sonradan beğendikleriniz de.</string>
+    <string name="download_wifi_only">Yalnızca Wi-Fi ile indir</string>
+    <string name="download_wifi_only_summary">İndirmeler Wi-Fi bağlantısını bekler. Çalma bundan etkilenmez.</string>
+    <string name="remove_downloads_title">İndirilenler kaldırılsın mı?</string>
+    <string name="remove_playlist_downloads_text">“%1$s” listesindeki şarkılar, başka bir nedenle indirilmedikçe bu telefondan silinir. Çalma listesi yerinde kalır.</string>
+    <string name="remove_liked_downloads_text">Beğendiğiniz şarkılar, başka bir nedenle indirilmedikçe bu telefondan silinir. Beğenileriniz yerinde kalır.</string>
+    <string name="downloads_empty">Henüz indirilen bir şey yok. İndirilen şarkılar bağlantı olmadan çalar. Bir şarkının ⋮ menüsünden “İndir”i seçin ya da bir çalma listesinde veya Beğendiklerim’de indirmeyi açın.</string>
+    <string name="downloads_count_size">%1$s · %2$s</string>
+    <plurals name="downloads_downloading">
+        <item quantity="one">%d şarkı iniyor</item>
+        <item quantity="other">%d şarkı iniyor</item>
+    </plurals>
+    <plurals name="downloads_waiting">
+        <item quantity="one">%d şarkı bekliyor</item>
+        <item quantity="other">%d şarkı bekliyor</item>
+    </plurals>
+    <plurals name="downloads_failed">
+        <item quantity="one">%d şarkı indirilemedi</item>
+        <item quantity="other">%d şarkı indirilemedi</item>
+    </plurals>
+    <string name="downloads_wifi_hint">İndirmeler Wi-Fi bağlantısını bekliyor. Bunu Ayarlar’dan değiştirebilirsiniz.</string>
+    <string name="retry_failed">Yeniden dene</string>
+    <string name="retry_download">İndirmeyi yeniden dene</string>
+    <string name="remove_all_downloads">Tüm indirilenleri kaldır</string>
+    <string name="remove_all_downloads_title">Tüm indirilenler kaldırılsın mı?</string>
+    <string name="remove_all_downloads_text">İndirilen bütün şarkılar bu telefondan silinir; çalma listeleri ve beğendikleriniz artık indirilmez. Kütüphaneniz değişmez.</string>
+    <string name="download_added_message">İndiriliyor: %1$s</string>
+    <string name="download_removed_message">İndirme kaldırıldı: %1$s</string>
+    <string name="kept_with_liked_message">“%1$s” beğendiklerinizle birlikte indirildi. Kaldırmak için “Beğendiklerimi indir”i kapatın.</string>
+    <string name="kept_with_playlist_message">“%1$s” bir çalma listesiyle birlikte indirildi. Kaldırmak için o listenin indirmesini kapatın.</string>
+    <string name="retrying_downloads_message">İndirilemeyen şarkılar yeniden deneniyor</string>
+    <string name="all_downloads_removed_message">Tüm indirilenler kaldırıldı</string>
+    <string name="cache_cleared_message">Önbellek temizlendi</string>
+    <string name="download_error_message">İndirilenler değiştirilemedi: %1$s</string>
+    <string name="settings_storage">Depolama</string>
+    <string name="storage_downloads">İndirilenler</string>
+    <string name="storage_cache">Önbellek</string>
+    <string name="storage_cache_value">%1$s / %2$s</string>
+    <string name="cache_limit">Önbellek boyutu</string>
+    <string name="cache_limit_summary">Son çalınan şarkıların %1$s kadarı, daha hızlı açılsın ve daha az veri harcansın diye saklanır. İndirilenler buna dahil değildir.</string>
+    <string name="clear_cache">Önbelleği temizle</string>
+    <string name="clear_cache_title">Önbellek temizlensin mi?</string>
+    <string name="clear_cache_text">Son çaldığınız şarkılar yeniden internetten yüklenir. İndirilenler silinmez.</string>
 </resources>

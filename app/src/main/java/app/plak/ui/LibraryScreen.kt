@@ -46,7 +46,7 @@ import app.plak.R
 import app.plak.library.PlaylistSummary
 
 /**
- * The Library tab: liked songs, recently played, then the playlists with "New playlist" at
+ * The Library tab: liked songs, recently played, downloads, then the playlists with "New playlist" at
  * their head. [likedCount] and [playlists] are null while loading.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,6 +56,9 @@ fun LibraryScreen(
     playlists: List<PlaylistSummary>?,
     onOpenLiked: () -> Unit,
     onOpenRecentlyPlayed: () -> Unit,
+    /** Kept songs in any state; null while loading. */
+    downloadCount: Int?,
+    onOpenDownloads: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -99,6 +102,13 @@ fun LibraryScreen(
                     subtitle = null,
                     onClick = onOpenRecentlyPlayed,
                 ) { IconTile(R.drawable.ic_history) }
+            }
+            item(key = "downloads") {
+                LibraryRow(
+                    title = stringResource(R.string.downloads),
+                    subtitle = downloadCount?.let { pluralStringResource(R.plurals.song_count, it, it) },
+                    onClick = onOpenDownloads,
+                ) { IconTile(R.drawable.ic_download) }
             }
             item(key = "playlists-header") {
                 Column {

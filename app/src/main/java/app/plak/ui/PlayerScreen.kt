@@ -84,6 +84,8 @@ fun PlayerScreen(
     liked: Boolean,
     onToggleLike: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    /** Download or remove the current song; see [DownloadsViewModel.toggleSong]. */
+    onDownload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -107,7 +109,7 @@ fun PlayerScreen(
         ) {
             val artworkUrl = state.current?.thumbnailUrl ?: state.artworkUri
             val artworkSize = min(maxWidth, maxHeight)
-            val header = @Composable { Header(state.current != null, onCollapse, onAddToPlaylist, onOpenQueue) }
+            val header = @Composable { Header(state.current?.videoId, onCollapse, onDownload, onAddToPlaylist, onOpenQueue) }
             val details = @Composable {
                 Details(
                     state, liked, onToggleLike, onTogglePlayPause, onSkipPrevious, onSkipNext, onSeek, onShuffleUpcoming,
@@ -145,7 +147,13 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun Header(hasSong: Boolean, onCollapse: () -> Unit, onAddToPlaylist: () -> Unit, onOpenQueue: () -> Unit) {
+private fun Header(
+    videoId: String?,
+    onCollapse: () -> Unit,
+    onDownload: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onOpenQueue: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().height(PlayerHeaderHeight).padding(top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -154,7 +162,8 @@ private fun Header(hasSong: Boolean, onCollapse: () -> Unit, onAddToPlaylist: ()
             Icon(painterResource(R.drawable.ic_expand_more), stringResource(R.string.collapse_player))
         }
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = onAddToPlaylist, enabled = hasSong) {
+        PlayerDownloadButton(videoId, onDownload)
+        IconButton(onClick = onAddToPlaylist, enabled = videoId != null) {
             Icon(painterResource(R.drawable.ic_playlist_add), stringResource(R.string.add_to_playlist))
         }
         IconButton(onClick = onOpenQueue) {
