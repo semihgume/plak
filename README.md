@@ -10,10 +10,16 @@ parsing, audio stream resolution) is written from scratch in this repository; no
 Version 0.1.0. What works today:
 
 - Searching YouTube Music for songs, without an account
-- Playing a song (Opus, roughly 136–146 kbps)
-- Background playback with a media notification and lock-screen controls
+- Playing a song (Opus, roughly 136–146 kbps), with optional loudness normalization
+- A play queue that continues with similar songs by itself, a full-screen player and a queue view
+- Background playback with a media notification and lock-screen controls; the queue survives a restart
+- Recovery on the road: unplayable songs are skipped, network failures are retried
+- A local library without any account: liked songs, playlists, play history, JSON backup and restore
+- Android Auto: browse the library, search, like, previous/next
+- A diagnostics screen with a one-tap self-test and a copyable report that contains no personal data
 
-Not there yet: play queue, radio, a full-screen player, a local library, downloads, album and artist pages.
+Not there yet: downloads and offline playback, album and artist pages, a fallback for when the single
+playback client identity stops working.
 
 ## Building
 
@@ -40,6 +46,7 @@ without notice, and they show which step broke.
 - `innertube/` — plain Kotlin library: search, parsing, stream resolution. No Android dependencies.
 - `app/` — the Android app: Jetpack Compose UI, Media3 playback service, chunked audio data source.
 - `tools/probe/` — small Python scripts for measuring how YouTube responds to different client identities.
+- `tools/auto/dhu.sh` — starts the Android Auto Desktop Head Unit for testing the car screen on a PC.
 
 ## Disclaimer
 
