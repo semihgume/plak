@@ -15,7 +15,7 @@ class InnerTube(
     hl: String = "en",
     gl: String = "US",
     private val events: EventSink = EventSink.NONE,
-) {
+) : CatalogApi {
     private val visitorData = VisitorData(httpClient, events)
     private val searchApi = SearchApi(httpClient, visitorData, hl, gl)
     private val radioApi = RadioApi(httpClient, visitorData, hl, gl)
@@ -58,6 +58,28 @@ class InnerTube(
             throw e
         }
     }
+
+    // The catalog requests below are declared in [CatalogApi]; their implementation is pending.
+
+    override suspend fun search(query: String, filter: SearchFilter): SearchPage = TODO("catalog")
+
+    override suspend fun searchContinuation(continuation: String): SearchPage = TODO("catalog")
+
+    override suspend fun searchSuggestions(input: String): SearchSuggestions = TODO("catalog")
+
+    override suspend fun album(browseId: String): AlbumPage = TODO("catalog")
+
+    override suspend fun artist(browseId: String): ArtistPage = TODO("catalog")
+
+    override suspend fun artistAlbums(more: ShelfMore.Albums): List<AlbumItem> = TODO("catalog")
+
+    override suspend fun playlist(playlistId: String, params: String?): PlaylistPage = TODO("catalog")
+
+    override suspend fun playlistContinuation(continuation: String): SongsPage = TODO("catalog")
+
+    override suspend fun home(): HomePage = TODO("catalog")
+
+    override suspend fun homeContinuation(continuation: String): HomePage = TODO("catalog")
 
     /** First page of the radio of [videoId]: similar songs, with the seed song itself first. */
     suspend fun radio(videoId: String): RadioPage = radioApi.radio(videoId)

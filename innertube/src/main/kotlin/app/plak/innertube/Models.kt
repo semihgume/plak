@@ -7,7 +7,11 @@ data class Song(
     val album: String?,
     val durationText: String?,
     val thumbnailUrl: String?,
-)
+    /** Browse id (`UC…`) of the first artist that links to an artist page, when the source gave one. */
+    val artistId: String? = null,
+    /** Browse id (`MPREb_…`) of the album, when the source gave one. */
+    val albumId: String? = null,
+) : CatalogItem
 
 /** One page of a song radio: [continuation] is null when there is nothing more to load. */
 data class RadioPage(val songs: List<Song>, val continuation: String?)

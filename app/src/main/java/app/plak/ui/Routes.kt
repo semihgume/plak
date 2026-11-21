@@ -23,6 +23,20 @@ import kotlinx.serialization.Serializable
 @Serializable data class PlaylistRoute(val id: Long)
 @Serializable data object DownloadsRoute
 
+@Serializable data object ExploreGraph
+@Serializable data object ExploreRoute
+
+// Catalog pages. They are registered inside every tab's graph, so a page opens within the tab
+// it was reached from and that tab's back stack keeps it.
+@Serializable data class AlbumRoute(val browseId: String)
+@Serializable data class ArtistRoute(val browseId: String)
+
+/** A playlist of the service; [PlaylistRoute] is one of the user's own. */
+@Serializable data class CatalogPlaylistRoute(val playlistId: String, val params: String? = null)
+
+/** The full album or singles list of an artist; [title] is the shelf title it was opened from. */
+@Serializable data class ArtistAlbumsRoute(val browseId: String, val params: String?, val title: String)
+
 @Serializable data object SettingsRoute
 @Serializable data object EventLogRoute
 
