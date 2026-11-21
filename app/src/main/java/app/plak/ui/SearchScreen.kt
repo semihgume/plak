@@ -103,6 +103,12 @@ fun SearchScreen(
                 focusManager.clearFocus(force = true)
             }
             BackHandler(enabled = focused) { leaveField() }
+            val submit = {
+                if (query.isNotBlank()) {
+                    leaveField()
+                    onSearch()
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
@@ -132,12 +138,7 @@ fun SearchScreen(
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        if (query.isNotBlank()) {
-                            leaveField()
-                            onSearch()
-                        }
-                    }),
+                    keyboardActions = KeyboardActions(onSearch = { submit() }),
                 )
                 SettingsButton(onOpenSettings)
             }
@@ -160,7 +161,9 @@ fun SearchScreen(
                         onClear = onClearHistory,
                     )
                 }
-                focused -> SuggestionList(
+                // After Enter on a hardware keyboard the field keeps the focus; the results still
+                // show until the text is edited.
+                focused && results?.query != query.trim() -> SuggestionList(
                     suggestions = suggestions,
                     favoriteIds = favoriteIds,
                     onPickQuery = { text ->
