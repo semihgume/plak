@@ -17,14 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,31 +27,23 @@ import app.plak.R
 import app.plak.playback.PlayerUiState
 
 /**
- * What every mini player needs from the activity, provided once through [LocalMiniPlayerHost]
- * so that screens which only pass play/pause (settings) get the rest too. The mini player
- * reports its height here so the app-wide snackbar can sit above it.
+ * The mini player above the bottom navigation bar (or at the bottom of a sub-screen). Tapping it
+ * opens the full player.
+ *
+ * @param navigationBarInset pad for the system navigation bar; false when the app's bottom
+ *   navigation bar sits below it and takes that inset itself.
  */
-class MiniPlayerHost(val onOpen: () -> Unit, val onNext: () -> Unit) {
-    /** Height in pixels of the mini player on screen (navigation bar included), or 0. */
-    var heightPx by mutableIntStateOf(0)
-}
-
-val LocalMiniPlayerHost = staticCompositionLocalOf<MiniPlayerHost?> { null }
-
 @Composable
 fun MiniPlayer(
     state: PlayerUiState,
+    onOpen: () -> Unit,
     onTogglePlayPause: () -> Unit,
-    host: MiniPlayerHost? = LocalMiniPlayerHost.current,
+    onNext: () -> Unit,
+    navigationBarInset: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    if (host != null) {
-        DisposableEffect(host) { onDispose { host.heightPx = 0 } }
-    }
-    Surface(
-        tonalElevation = 3.dp,
-        modifier = if (host != null) Modifier.onSizeChanged { host.heightPx = it.height } else Modifier,
-    ) {
-        Column(Modifier.navigationBarsPadding()) {
+    Surface(tonalElevation = 3.dp, modifier = modifier) {
+        Column(if (navigationBarInset) Modifier.navigationBarsPadding() else Modifier) {
             val progress = if (state.durationMs > 0) {
                 (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
             } else 0f
@@ -67,14 +53,10 @@ fun MiniPlayer(
                 drawStopIndicator = {},
                 gapSize = 0.dp,
             )
-            val openLabel = stringResource(R.string.open_player)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (host != null) Modifier.clickable(onClickLabel = openLabel, onClick = host.onOpen)
-                        else Modifier,
-                    )
+                    .clickable(onClickLabel = stringResource(R.string.open_player), onClick = onOpen)
                     .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -110,10 +92,8 @@ fun MiniPlayer(
                         }
                     }
                 }
-                if (host != null) {
-                    IconButton(onClick = host.onNext, enabled = state.hasNext) {
-                        Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.next))
-                    }
+                IconButton(onClick = onNext, enabled = state.hasNext) {
+                    Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.next))
                 }
             }
         }

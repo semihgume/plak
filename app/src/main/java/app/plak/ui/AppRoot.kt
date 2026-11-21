@@ -1,0 +1,467 @@
+package app.plak.ui
+
+import android.content.res.Resources
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.max
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.navigation
+import androidx.navigation.compose.rememberNavController
+import app.plak.R
+import app.plak.innertube.Song
+import app.plak.playback.PlayerConnection
+import app.plak.settings.AppSettings
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+/**
+ * The whole UI: a NavHost for the screens (two tabs with their sub-screens, plus settings), the
+ * mini player and the bottom navigation bar under it, and the full-screen player and its queue
+ * as overlays above everything. Also owns the app-wide snackbar and the "add to playlist" picker.
+ */
+@Composable
+fun AppRoot(
+    playerConnection: PlayerConnection,
+    settings: AppSettings,
+    askForNotificationsOnce: () -> Unit,
+    /** Puts the diagnostics report on the clipboard; true when the app should confirm it. */
+    copyReport: (String) -> Boolean,
+) {
+    // Activity-scoped: survives leaving the screens that use it (see LibraryViewModel).
+    val activityOwner = checkNotNull(LocalViewModelStoreOwner.current)
+    val library: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)
+    val playerState by playerConnection.state.collectAsStateWithLifecycle()
+    val favoriteIds by library.favoriteIds.collectAsStateWithLifecycle()
+    val pickerSongs by library.playlistPicker.collectAsStateWithLifecycle()
+    val resources = LocalResources.current
+    val navController = rememberNavController()
+
+    // The player and its queue are layers over every screen, not navigation destinations.
+    var showPlayer by rememberSaveable { mutableStateOf(false) }
+    var showQueue by rememberSaveable { mutableStateOf(false) }
+
+    // Close the player when the queue ends. Only on a change from "has media": after a
+    // rotation the state starts empty until the controller reconnects.
+    var hadMedia by remember { mutableStateOf(false) }
+    LaunchedEffect(playerState.hasMedia) {
+        if (hadMedia && !playerState.hasMedia) {
+            showPlayer = false
+            showQueue = false
+        }
+        hadMedia = playerState.hasMedia
+    }
+
+    // One snackbar for the whole app, so a message shows once whichever screen is on top.
+    // Messages are launched outside the effect that triggers them: consuming the error changes
+    // the effect's key, which would otherwise cancel the snackbar.
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val showMessage: (String) -> Unit = { text ->
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(text)
+        }
+    }
+    val error = playerState.error
+    LaunchedEffect(error?.id) {
+        if (error != null) {
+            playerConnection.consumeError(error.id)
+            showMessage(resources.getString(R.string.playback_error, error.message))
+        }
+    }
+    LaunchedEffect(library) {
+        library.events.collect { showMessage(it.message(resources)) }
+    }
+
+    val playList: (List<Song>, Int) -> Unit = { songs, index ->
+        askForNotificationsOnce()
+        playerConnection.playAll(songs, index)
+    }
+    val shuffle: (List<Song>) -> Unit = { songs -> if (songs.isNotEmpty()) playList(songs.shuffled(), 0) }
+    val songActions = remember(playerConnection, library, resources) {
+        SongActions(
+            playNext = { song ->
+                askForNotificationsOnce()
+                playerConnection.playNext(song)
+                showMessage(resources.getString(R.string.playing_next, song.title))
+            },
+            addToQueue = { song ->
+                askForNotificationsOnce()
+                playerConnection.addToQueue(song)
+                showMessage(resources.getString(R.string.added_to_queue, song.title))
+            },
+            addToPlaylist = { song -> library.openPlaylistPicker(listOf(song)) },
+            setLiked = library::setLiked,
+        )
+    }
+
+    pickerSongs?.let {
+        val playlists by library.playlists.collectAsStateWithLifecycle()
+        PlaylistPickerDialog(
+            playlists = playlists,
+            onPick = library::addPickedTo,
+            onCreate = library::addPickedToNewPlaylist,
+            onDismiss = library::dismissPlaylistPicker,
+        )
+    }
+
+    CompositionLocalProvider(LocalSongActions provides songActions) {
+        Box(Modifier.fillMaxSize()) {
+            val backStackEntry by navController.currentBackStackEntryAsState()
+            val destination = backStackEntry?.destination
+            // Before the first destination is set, assume the start screen (a tab's root).
+            val showTabs = destination == null || TopLevelTab.entries.any { destination.hasRoute(it.root::class) }
+            var bottomBarPx by remember { mutableIntStateOf(0) }
+
+            Scaffold(
+                // Screens under the player are hidden from accessibility services.
+                modifier = if (showPlayer) Modifier.clearAndSetSemantics {} else Modifier,
+                // Each screen handles the status bar itself (its own top app bar).
+                contentWindowInsets = WindowInsets(0),
+                bottomBar = {
+                    Column(Modifier.onSizeChanged { bottomBarPx = it.height }) {
+                        if (playerState.hasMedia) {
+                            MiniPlayer(
+                                state = playerState,
+                                onOpen = { showPlayer = true },
+                                onTogglePlayPause = playerConnection::togglePlayPause,
+                                onNext = playerConnection::skipNext,
+                                navigationBarInset = !showTabs,
+                            )
+                        }
+                        if (showTabs) TabBar(navController, destination)
+                    }
+                },
+            ) { padding ->
+                NavHost(
+                    navController = navController,
+                    startDestination = SearchGraph,
+                    // The bottom bar already covers the navigation bar inset; the screens'
+                    // own Scaffolds must not add it again.
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                    enterTransition = { fadeIn(tween(TRANSITION_MS)) },
+                    exitTransition = { fadeOut(tween(TRANSITION_MS)) },
+                    popEnterTransition = { fadeIn(tween(TRANSITION_MS)) },
+                    popExitTransition = { fadeOut(tween(TRANSITION_MS)) },
+                ) {
+                    navigation<SearchGraph>(startDestination = SearchRoute) {
+                        composable<SearchRoute> {
+                            val search: SearchViewModel = viewModel(factory = SearchViewModel.Factory)
+                            val query by search.query.collectAsStateWithLifecycle()
+                            val searchState by search.state.collectAsStateWithLifecycle()
+                            SearchScreen(
+                                query = query,
+                                state = searchState,
+                                favoriteIds = favoriteIds,
+                                onQueryChange = search::onQueryChange,
+                                onSearch = search::search,
+                                onRetry = search::retry,
+                                // Just this song; the service continues with similar songs.
+                                onSongClick = { song -> playList(listOf(song), 0) },
+                                onOpenSettings = dropUnlessResumed { navController.navigate(SettingsRoute) },
+                            )
+                        }
+                    }
+                    navigation<LibraryGraph>(startDestination = LibraryRoute) {
+                        composable<LibraryRoute> { entry ->
+                            val favorites by library.favorites.collectAsStateWithLifecycle()
+                            val playlists by library.playlists.collectAsStateWithLifecycle()
+                            LibraryScreen(
+                                likedCount = favorites?.size,
+                                playlists = playlists,
+                                onOpenLiked = dropUnlessResumed { navController.navigate(LikedSongsRoute) },
+                                onOpenRecentlyPlayed = dropUnlessResumed { navController.navigate(RecentlyPlayedRoute) },
+                                onOpenPlaylist = { id ->
+                                    // Like dropUnlessResumed: a double tap opens it once.
+                                    if (entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                        navController.navigate(PlaylistRoute(id))
+                                    }
+                                },
+                                onCreatePlaylist = library::createPlaylist,
+                                onOpenSettings = dropUnlessResumed { navController.navigate(SettingsRoute) },
+                            )
+                        }
+                        composable<LikedSongsRoute> {
+                            val favorites by library.favorites.collectAsStateWithLifecycle()
+                            SongListScreen(
+                                title = stringResource(R.string.liked_songs),
+                                songs = favorites,
+                                favoriteIds = favoriteIds,
+                                emptyText = stringResource(R.string.liked_songs_empty),
+                                onBack = dropUnlessResumed { navController.popBackStack() },
+                                onPlay = playList,
+                                onShuffle = shuffle,
+                            )
+                        }
+                        composable<RecentlyPlayedRoute> {
+                            val recent by library.recentlyPlayed.collectAsStateWithLifecycle()
+                            var confirmingClear by rememberSaveable { mutableStateOf(false) }
+                            if (confirmingClear) {
+                                ConfirmDialog(
+                                    title = stringResource(R.string.clear_history_title),
+                                    text = stringResource(R.string.clear_history_text),
+                                    confirmLabel = stringResource(R.string.clear),
+                                    onConfirm = {
+                                        confirmingClear = false
+                                        library.clearHistory()
+                                    },
+                                    onDismiss = { confirmingClear = false },
+                                )
+                            }
+                            SongListScreen(
+                                title = stringResource(R.string.recently_played),
+                                songs = recent,
+                                favoriteIds = favoriteIds,
+                                emptyText = stringResource(R.string.recently_played_empty),
+                                onBack = dropUnlessResumed { navController.popBackStack() },
+                                onPlay = playList,
+                                onShuffle = shuffle,
+                                actions = {
+                                    if (!recent.isNullOrEmpty()) {
+                                        TextButton(onClick = { confirmingClear = true }) {
+                                            Text(stringResource(R.string.clear_history))
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        composable<PlaylistRoute> {
+                            val playlistVm: PlaylistViewModel = viewModel(factory = PlaylistViewModel.Factory)
+                            val state by playlistVm.state.collectAsStateWithLifecycle()
+                            val back = dropUnlessResumed { navController.popBackStack() }
+                            // Deleted (here or by a restore elsewhere): leave, but only if this
+                            // screen is still the current one.
+                            if (state == PlaylistUiState.Missing) LaunchedEffect(Unit) { back() }
+                            val playlist = (state as? PlaylistUiState.Loaded)?.playlist
+                            PlaylistScreen(
+                                playlist = playlist,
+                                favoriteIds = favoriteIds,
+                                onBack = back,
+                                onPlay = playList,
+                                onShuffle = shuffle,
+                                onRename = { name -> library.renamePlaylist(playlistVm.playlistId, name) },
+                                onDelete = {
+                                    library.deletePlaylist(playlistVm.playlistId, playlist?.name.orEmpty())
+                                    back()
+                                },
+                                onRemoveEntry = library::removeFromPlaylist,
+                                onMove = { from, to -> library.moveInPlaylist(playlistVm.playlistId, from, to) },
+                            )
+                        }
+                    }
+                    composable<SettingsRoute> {
+                        // Activity-scoped, as before: a running self-test outlives the screen.
+                        val diagnostics: DiagnosticsViewModel =
+                            viewModel(viewModelStoreOwner = activityOwner, factory = DiagnosticsViewModel.Factory)
+                        val entries by diagnostics.entries.collectAsStateWithLifecycle()
+                        val lastError by diagnostics.lastError.collectAsStateWithLifecycle()
+                        val selfTest by diagnostics.selfTest.collectAsStateWithLifecycle()
+                        val normalizeLoudness by settings.normalizeLoudness.collectAsStateWithLifecycle()
+                        val backup by library.backupState.collectAsStateWithLifecycle()
+                        val exportLauncher = rememberLauncherForActivityResult(
+                            ActivityResultContracts.CreateDocument(BACKUP_MIME_TYPE),
+                        ) { uri -> if (uri != null) library.exportTo(uri) }
+                        val restoreLauncher = rememberLauncherForActivityResult(
+                            ActivityResultContracts.OpenDocument(),
+                        ) { uri -> if (uri != null) library.importFrom(uri) }
+                        SettingsScreen(
+                            info = diagnostics.buildInfo,
+                            lastError = lastError,
+                            selfTest = selfTest,
+                            entries = entries,
+                            backup = backup,
+                            normalizeLoudness = normalizeLoudness,
+                            onNormalizeLoudnessChange = settings::setNormalizeLoudness,
+                            onBack = dropUnlessResumed { navController.popBackStack() },
+                            onRunSelfTest = diagnostics::runSelfTest,
+                            onCopyReport = { copyReport(diagnostics.report()) },
+                            onClearLog = diagnostics::clearLog,
+                            onExportBackup = { exportLauncher.launch(backupFileName(LocalDate.now())) },
+                            // Some file managers do not label .json files as JSON.
+                            onRestoreBackup = { restoreLauncher.launch(RESTORE_MIME_TYPES) },
+                            onDismissBackupResult = library::dismissBackupResult,
+                        )
+                    }
+                }
+                // The player's back handlers are composed after the NavHost, in the same
+                // (sub)composition, so they are registered after its own and win while the
+                // player is open. Each is enabled only while its layer is the top one;
+                // otherwise back belongs to the NavHost (sub-screens) or the system
+                // (predictive back-to-home on a tab's root).
+                BackHandler(enabled = showPlayer && !showQueue) { showPlayer = false }
+                BackHandler(enabled = showPlayer && showQueue) { showQueue = false }
+            }
+
+            AnimatedVisibility(
+                visible = showPlayer,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+            ) {
+                val current = playerState.current
+                PlayerScreen(
+                    state = playerState,
+                    onCollapse = { showPlayer = false },
+                    onOpenQueue = { showQueue = true },
+                    onTogglePlayPause = playerConnection::togglePlayPause,
+                    onSkipPrevious = playerConnection::skipPrevious,
+                    onSkipNext = playerConnection::skipNext,
+                    onSeek = playerConnection::seekTo,
+                    onShuffleUpcoming = {
+                        playerConnection.shuffleUpcoming()
+                        showMessage(resources.getString(R.string.shuffled_upcoming))
+                    },
+                    onCycleRepeat = playerConnection::cycleRepeat,
+                    liked = current != null && current.videoId in favoriteIds,
+                    onToggleLike = { current?.let { library.setLiked(it, it.videoId !in favoriteIds) } },
+                    onAddToPlaylist = { current?.let { library.openPlaylistPicker(listOf(it)) } },
+                    modifier = if (showQueue) Modifier.clearAndSetSemantics {} else Modifier,
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showPlayer && showQueue,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+            ) {
+                QueueScreen(
+                    state = playerState,
+                    favoriteIds = favoriteIds,
+                    onBack = { showQueue = false },
+                    onSkipTo = playerConnection::skipTo,
+                    onRemove = playerConnection::removeAt,
+                    onMove = playerConnection::move,
+                )
+            }
+
+            val snackbarPlacement = if (showPlayer && !showQueue) {
+                // The full player's controls are at the bottom: show it under the player's
+                // header instead of over them.
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = PlayerHeaderHeight)
+            } else {
+                // Above the mini player and the tab bar when they are on screen, else above the
+                // navigation bar or the keyboard.
+                val density = LocalDensity.current
+                val bottomBar = if (showPlayer) 0 else bottomBarPx
+                val bottom = max(
+                    with(density) { bottomBar.toDp() },
+                    max(
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
+                    ),
+                )
+                Modifier.align(Alignment.BottomCenter).padding(bottom = bottom)
+            }
+            SnackbarHost(
+                snackbar,
+                Modifier
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                    .then(snackbarPlacement),
+            )
+        }
+    }
+}
+
+/**
+ * The bottom navigation bar. Switching tabs saves the current tab's back stack and restores the
+ * other one's, so each tab keeps its sub-screen, search results and scroll positions.
+ */
+@Composable
+private fun TabBar(navController: NavController, destination: NavDestination?) {
+    NavigationBar {
+        TopLevelTab.entries.forEach { tab ->
+            val selected = destination?.hierarchy?.any { it.hasRoute(tab.graph::class) }
+                ?: (tab == TopLevelTab.SEARCH)
+            NavigationBarItem(
+                selected = selected,
+                onClick = {
+                    if (!selected) {
+                        navController.navigate(tab.graph) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                },
+                icon = { Icon(painterResource(tab.icon), contentDescription = null) },
+                label = { Text(stringResource(tab.label)) },
+            )
+        }
+    }
+}
+
+private fun LibraryEvent.message(resources: Resources): String = when (this) {
+    is LibraryEvent.Liked -> resources.getString(R.string.liked_message, title)
+    is LibraryEvent.Unliked -> resources.getString(R.string.unliked_message, title)
+    is LibraryEvent.AddedToPlaylist -> resources.getString(R.string.added_to_playlist_message, playlistName)
+    is LibraryEvent.PlaylistCreated -> resources.getString(R.string.playlist_created_message, name)
+    is LibraryEvent.PlaylistDeleted -> resources.getString(R.string.playlist_deleted_message, name)
+    LibraryEvent.HistoryCleared -> resources.getString(R.string.history_cleared_message)
+    LibraryEvent.BackupSaved -> resources.getString(R.string.backup_saved_message)
+    is LibraryEvent.Failed -> resources.getString(R.string.library_error_message, detail)
+}
+
+private const val TRANSITION_MS = 200
+private const val BACKUP_MIME_TYPE = "application/json"
+private val RESTORE_MIME_TYPES = arrayOf("application/json", "text/*", "application/octet-stream")

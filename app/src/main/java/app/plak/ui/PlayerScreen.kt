@@ -28,6 +28,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -79,6 +80,10 @@ fun PlayerScreen(
     onSeek: (Long) -> Unit,
     onShuffleUpcoming: () -> Unit,
     onCycleRepeat: () -> Unit,
+    /** Whether the current song is liked. */
+    liked: Boolean,
+    onToggleLike: () -> Unit,
+    onAddToPlaylist: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -102,10 +107,11 @@ fun PlayerScreen(
         ) {
             val artworkUrl = state.current?.thumbnailUrl ?: state.artworkUri
             val artworkSize = min(maxWidth, maxHeight)
-            val header = @Composable { Header(onCollapse, onOpenQueue) }
+            val header = @Composable { Header(state.current != null, onCollapse, onAddToPlaylist, onOpenQueue) }
             val details = @Composable {
                 Details(
-                    state, onTogglePlayPause, onSkipPrevious, onSkipNext, onSeek, onShuffleUpcoming, onCycleRepeat,
+                    state, liked, onToggleLike, onTogglePlayPause, onSkipPrevious, onSkipNext, onSeek, onShuffleUpcoming,
+                    onCycleRepeat,
                 )
             }
             if (maxWidth > maxHeight) {
@@ -139,7 +145,7 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun Header(onCollapse: () -> Unit, onOpenQueue: () -> Unit) {
+private fun Header(hasSong: Boolean, onCollapse: () -> Unit, onAddToPlaylist: () -> Unit, onOpenQueue: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(PlayerHeaderHeight).padding(top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -148,6 +154,9 @@ private fun Header(onCollapse: () -> Unit, onOpenQueue: () -> Unit) {
             Icon(painterResource(R.drawable.ic_expand_more), stringResource(R.string.collapse_player))
         }
         Spacer(Modifier.weight(1f))
+        IconButton(onClick = onAddToPlaylist, enabled = hasSong) {
+            Icon(painterResource(R.drawable.ic_playlist_add), stringResource(R.string.add_to_playlist))
+        }
         IconButton(onClick = onOpenQueue) {
             Icon(painterResource(R.drawable.ic_queue), stringResource(R.string.open_queue))
         }
@@ -165,6 +174,8 @@ private fun ArtworkBox(url: String?, displaySize: Dp, modifier: Modifier) {
 @Composable
 private fun Details(
     state: PlayerUiState,
+    liked: Boolean,
+    onToggleLike: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
@@ -173,21 +184,27 @@ private fun Details(
     onCycleRepeat: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Text(
-            state.title.orEmpty(),
-            style = MaterialTheme.typography.headlineSmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val subtitle = listOfNotNull(state.artist, state.current?.album).filter { it.isNotBlank() }.joinToString(" • ")
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    state.title.orEmpty(),
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle =
+                    listOfNotNull(state.artist, state.current?.album).filter { it.isNotBlank() }.joinToString(" • ")
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            LikeButton(liked, enabled = state.current != null, onToggle = onToggleLike)
+        }
         Spacer(Modifier.height(16.dp))
         SeekBar(state, onSeek)
         Spacer(Modifier.height(8.dp))
@@ -229,6 +246,18 @@ private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
         Text(elapsed, style = style, color = color)
         Spacer(Modifier.weight(1f))
         Text(total, style = style, color = color)
+    }
+}
+
+/** A heart that is filled while the song is liked; announced as a toggle. */
+@Composable
+private fun LikeButton(liked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+    IconToggleButton(checked = liked, onCheckedChange = { onToggle() }, enabled = enabled) {
+        Icon(
+            painterResource(if (liked) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
+            stringResource(R.string.like),
+            tint = if (liked && enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+        )
     }
 }
 

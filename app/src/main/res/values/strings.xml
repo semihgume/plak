@@ -70,4 +70,83 @@
     <string name="add_to_queue">Add to queue</string>
     <string name="playing_next">Playing next: %1$s</string>
     <string name="added_to_queue">Added to queue: %1$s</string>
+    <string name="tab_search">Search</string>
+    <string name="tab_library">Library</string>
+    <string name="liked_songs">Liked songs</string>
+    <string name="liked_songs_empty">Songs you like appear here. Tap the heart in the player, or choose Like from a song’s ⋮ menu.</string>
+    <string name="recently_played">Recently played</string>
+    <string name="recently_played_empty">Songs you play appear here.</string>
+    <string name="playlists">Playlists</string>
+    <string name="playlists_empty">No playlists yet. Create one here, or choose “Add to playlist…” from a song’s ⋮ menu.</string>
+    <string name="new_playlist">New playlist</string>
+    <string name="playlist_name">Name</string>
+    <string name="create">Create</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="rename">Rename</string>
+    <string name="rename_playlist">Rename playlist</string>
+    <string name="delete">Delete</string>
+    <string name="delete_playlist">Delete playlist</string>
+    <string name="delete_playlist_title">Delete playlist?</string>
+    <string name="delete_playlist_text">“%1$s” will be deleted. The songs stay in your library.</string>
+    <string name="playlist_empty">This playlist is empty. Add songs with “Add to playlist…” in a song’s ⋮ menu.</string>
+    <string name="remove_from_playlist">Remove from playlist</string>
+    <string name="add_to_playlist">Add to playlist…</string>
+    <string name="add_to_playlist_title">Add to playlist</string>
+    <string name="like">Like</string>
+    <string name="unlike">Unlike</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="clear">Clear</string>
+    <string name="clear_history">Clear history</string>
+    <string name="clear_history_title">Clear play history?</string>
+    <string name="clear_history_text">The list of recently played songs will be emptied. Liked songs and playlists are not affected.</string>
+    <plurals name="song_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <string name="liked_message">Added to liked songs: %1$s</string>
+    <string name="unliked_message">Removed from liked songs: %1$s</string>
+    <string name="added_to_playlist_message">Added to %1$s</string>
+    <string name="playlist_created_message">Playlist created: %1$s</string>
+    <string name="playlist_deleted_message">Playlist deleted: %1$s</string>
+    <string name="history_cleared_message">Play history cleared</string>
+    <string name="backup_saved_message">Backup saved</string>
+    <string name="library_error_message">Could not change the library: %1$s</string>
+    <string name="settings_library">Library</string>
+    <string name="backup_hint">Save your liked songs, playlists and play history to a file, or add them back from one. Restoring merges with what is already here; nothing is deleted.</string>
+    <string name="backup_export">Export backup</string>
+    <string name="backup_exporting">Exporting…</string>
+    <string name="backup_restore">Restore from backup</string>
+    <string name="backup_restoring">Restoring…</string>
+    <string name="backup_restored_title">Backup restored</string>
+    <string name="backup_restored_nothing">Nothing new: everything in this backup is already in your library.</string>
+    <string name="backup_export_failed">Export failed</string>
+    <string name="backup_restore_failed">Restore failed</string>
+    <string name="backup_invalid_file">This file is not a Plak library backup that this version can read. Nothing was changed.</string>
+    <string name="backup_write_error">The backup could not be written to the chosen file.</string>
+    <string name="backup_read_error">The chosen file could not be read. Nothing was changed.</string>
+    <plurals name="restore_liked_added">
+        <item quantity="one">%d liked song added</item>
+        <item quantity="other">%d liked songs added</item>
+    </plurals>
+    <plurals name="restore_playlists_added">
+        <item quantity="one">%d playlist added</item>
+        <item quantity="other">%d playlists added</item>
+    </plurals>
+    <plurals name="restore_playlists_skipped">
+        <item quantity="one">%d playlist was already here</item>
+        <item quantity="other">%d playlists were already here</item>
+    </plurals>
+    <plurals name="restore_plays_added">
+        <item quantity="one">%d play added to history</item>
+        <item quantity="other">%d plays added to history</item>
+    </plurals>
+    <plurals name="restore_songs_added">
+        <item quantity="one">%d song added</item>
+        <item quantity="other">%d songs added</item>
+    </plurals>
+    <plurals name="restore_songs_updated">
+        <item quantity="one">Details of %d song updated</item>
+        <item quantity="other">Details of %d songs updated</item>
+    </plurals>
 </resources>

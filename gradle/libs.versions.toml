@@ -6,6 +6,8 @@
 # Room 2.8.5 (androidx.room) and KSP 2.3.14 looked up on 2026-11-21: Room 2.8.5 accepts compileSdk 34+;
 # KSP 2.3.x is no longer tied to a Kotlin version. Room 3 (androidx.room3) is a separate artifact
 # family with a different API and is deliberately not used yet. Robolectric 4.18.1 (tests only).
+# navigation-compose looked up on 2026-11-21: 2.10.x requires compileSdk 37 and pulls lifecycle
+# 2.11.0 and savedstate 1.5.0; 2.9.8 accepts compileSdk 35+ and resolves no other version changes.
 [versions]
 agp = "9.5.2"
 kotlin = "2.4.21"
@@ -22,6 +24,7 @@ junit = "4.13.2"
 room = "2.8.5"
 ksp = "2.3.14"
 robolectric = "4.18.1"
+navigation = "2.9.8"
 
 [libraries]
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
@@ -38,6 +41,7 @@ androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref =
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidxLifecycle" }
+androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidxLifecycle" }
 
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }

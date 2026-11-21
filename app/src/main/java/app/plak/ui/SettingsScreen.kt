@@ -14,12 +14,11 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -27,6 +26,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -34,7 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -45,13 +45,12 @@ import app.plak.diagnostics.BuildInfo
 import app.plak.diagnostics.LogEntry
 import app.plak.innertube.LogLevel
 import app.plak.innertube.SelfTest
-import app.plak.playback.PlayerUiState
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
 /**
- * Settings: playback toggles, then Diagnostics (what the app is using, the last error, a
+ * Settings: playback toggles, the library backup, then Diagnostics (what the app is using, the last error, a
  * self-test and the event log, with "copy report" for bug reports).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,7 +60,7 @@ fun SettingsScreen(
     lastError: LogEntry?,
     selfTest: SelfTestUiState,
     entries: List<LogEntry>,
-    player: PlayerUiState,
+    backup: BackupUiState,
     normalizeLoudness: Boolean,
     onNormalizeLoudnessChange: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -69,27 +68,25 @@ fun SettingsScreen(
     /** Copies the report; returns true when the app should confirm it (the system does on Android 13+). */
     onCopyReport: () -> Boolean,
     onClearLog: () -> Unit,
-    onTogglePlayPause: () -> Unit,
+    /** Open the system's save dialog for a backup file. */
+    onExportBackup: () -> Unit,
+    /** Open the system's file picker for a backup to restore. */
+    onRestoreBackup: () -> Unit,
+    onDismissBackupResult: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copiedText = stringResource(R.string.report_copied)
+    BackupResultDialog(backup, onDismissBackupResult)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
-                    }
-                },
+                navigationIcon = { BackButton(onBack) },
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            if (player.hasMedia) MiniPlayer(player, onTogglePlayPause)
-        },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -103,6 +100,32 @@ fun SettingsScreen(
                     checked = normalizeLoudness,
                     onCheckedChange = onNormalizeLoudnessChange,
                 )
+            }
+
+            item { SectionHeader(stringResource(R.string.settings_library)) }
+            item {
+                Text(
+                    stringResource(R.string.backup_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val busy = backup == BackupUiState.Exporting || backup == BackupUiState.Importing
+                    Button(onClick = onExportBackup, enabled = !busy) {
+                        Text(stringResource(if (backup == BackupUiState.Exporting) R.string.backup_exporting else R.string.backup_export))
+                    }
+                    OutlinedButton(onClick = onRestoreBackup, enabled = !busy) {
+                        Text(stringResource(if (backup == BackupUiState.Importing) R.string.backup_restoring else R.string.backup_restore))
+                    }
+                    if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                }
             }
 
             item { SectionHeader(stringResource(R.string.diagnostics)) }
@@ -166,6 +189,51 @@ fun SettingsScreen(
         }
     }
 }
+
+/** The outcome of a restore, or why a backup or restore failed. */
+@Composable
+private fun BackupResultDialog(state: BackupUiState, onDismiss: () -> Unit) {
+    val (title, body) = when (state) {
+        is BackupUiState.Imported -> {
+            val items = importSummaryItems(state.result)
+            stringResource(R.string.backup_restored_title) to if (items.isEmpty()) {
+                stringResource(R.string.backup_restored_nothing)
+            } else {
+                items.map { (item, count) -> importSummaryLine(item, count) }.joinToString("\n")
+            }
+        }
+        is BackupUiState.Failed -> {
+            val title = stringResource(if (state.export) R.string.backup_export_failed else R.string.backup_restore_failed)
+            val reason = when {
+                state.invalidFile -> stringResource(R.string.backup_invalid_file)
+                state.export -> stringResource(R.string.backup_write_error)
+                else -> stringResource(R.string.backup_read_error)
+            }
+            title to if (state.detail.isBlank()) reason else "$reason\n\n${state.detail}"
+        }
+        else -> return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+    )
+}
+
+@Composable
+private fun importSummaryLine(item: ImportSummaryItem, count: Int): String = pluralStringResource(
+    when (item) {
+        ImportSummaryItem.LIKED_ADDED -> R.plurals.restore_liked_added
+        ImportSummaryItem.PLAYLISTS_ADDED -> R.plurals.restore_playlists_added
+        ImportSummaryItem.PLAYLISTS_SKIPPED -> R.plurals.restore_playlists_skipped
+        ImportSummaryItem.PLAYS_ADDED -> R.plurals.restore_plays_added
+        ImportSummaryItem.SONGS_ADDED -> R.plurals.restore_songs_added
+        ImportSummaryItem.SONGS_UPDATED -> R.plurals.restore_songs_updated
+    },
+    count,
+    count,
+)
 
 private fun LazyListScope.selfTestSection(state: SelfTestUiState, onRun: () -> Unit) {
     item {
