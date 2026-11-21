@@ -157,6 +157,13 @@ class AudioCaches(
     fun isDownloaded(videoId: String): Boolean =
         usableDownloadCache?.let { guard.entry(it, SongCacheKeys.forVideoId(videoId)).complete } == true
 
+    /** Whether the download cache could be opened; when not, [isDownloaded] proves nothing. Any thread. */
+    val isDownloadCacheUsable: Boolean get() = usableDownloadCache != null
+
+    /** Video ids with any bytes or record in the download cache. Any thread. */
+    fun downloadCacheVideoIds(): Set<String> =
+        usableDownloadCache?.keys?.mapNotNullTo(HashSet()) { SongCacheKeys.videoIdOf(it) } ?: emptySet()
+
     /** Bytes of [videoId] in the download cache (complete or not). Any thread. */
     fun downloadedBytes(videoId: String): Long =
         usableDownloadCache?.getCachedBytes(SongCacheKeys.forVideoId(videoId), 0, Long.MAX_VALUE) ?: 0L

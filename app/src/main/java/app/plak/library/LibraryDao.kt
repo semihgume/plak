@@ -32,7 +32,8 @@ internal interface LibraryDao {
     @Query(
         """DELETE FROM songs WHERE videoId NOT IN (SELECT videoId FROM favorites)
            AND videoId NOT IN (SELECT videoId FROM playlist_songs)
-           AND videoId NOT IN (SELECT videoId FROM history)""",
+           AND videoId NOT IN (SELECT videoId FROM history)
+           AND videoId NOT IN (SELECT videoId FROM pinned_songs)""",
     )
     suspend fun deleteUnreferencedSongs(): Int
 
@@ -172,6 +173,50 @@ internal interface LibraryDao {
            ORDER BY h.lastPlayed DESC, h.lastId DESC LIMIT :limit""",
     )
     suspend fun recentlyPlayed(limit: Int): List<SongEntity>
+
+    // --- download pins ---
+
+    @Query("SELECT videoId FROM pinned_songs")
+    fun observePinnedSongIds(): Flow<List<String>>
+
+    /** Keeps the original `pinnedAt` when the song is already pinned. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPinnedSong(pin: PinnedSongEntity): Long
+
+    @Query("DELETE FROM pinned_songs WHERE videoId = :videoId")
+    suspend fun deletePinnedSong(videoId: String): Int
+
+    @Query("DELETE FROM pinned_songs")
+    suspend fun deleteAllPinnedSongs(): Int
+
+    @Query("SELECT playlistId FROM pinned_playlists")
+    fun observePinnedPlaylistIds(): Flow<List<Long>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPinnedPlaylist(pin: PinnedPlaylistEntity): Long
+
+    @Query("DELETE FROM pinned_playlists WHERE playlistId = :playlistId")
+    suspend fun deletePinnedPlaylist(playlistId: Long): Int
+
+    @Query("DELETE FROM pinned_playlists")
+    suspend fun deleteAllPinnedPlaylists(): Int
+
+    @Query("SELECT videoId FROM pinned_songs")
+    suspend fun pinnedSongIds(): List<String>
+
+    /** Every song of every pinned playlist, once. */
+    @Query(
+        """SELECT DISTINCT ps.videoId FROM playlist_songs ps
+           JOIN pinned_playlists pp ON pp.playlistId = ps.playlistId""",
+    )
+    suspend fun pinnedPlaylistSongIds(): List<String>
+
+    @Query("SELECT videoId FROM favorites")
+    suspend fun favoriteIds(): List<String>
+
+    /** At most [LibraryRepository.MAX_QUERY_ARGS] ids per call. */
+    @Query("SELECT * FROM songs WHERE videoId IN (:videoIds)")
+    suspend fun songs(videoIds: List<String>): List<SongEntity>
 
     // --- backup ---
 

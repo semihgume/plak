@@ -15,6 +15,7 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import app.plak.AppContainer
 import app.plak.R
 import app.plak.diagnostics.AppLog
+import app.plak.downloads.DownloadStatus
 import app.plak.innertube.InnerTube
 import app.plak.innertube.Song
 import app.plak.playback.QueuePersistence
@@ -22,6 +23,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -51,7 +54,7 @@ class AutoSupport(
         }
     }
 
-    private val library = CarLibrary.of(container.library)
+    private val library = CarLibrary.of(container.library, container.downloads)
     private val search = LibrarySessionCallback.SongSearch(scope, SystemClock::elapsedRealtime) { query ->
         searchWithTimeout(container.innerTube, query)
     }
@@ -70,6 +73,7 @@ class AutoSupport(
             recentlyPlayed = res.getString(R.string.recently_played),
             liked = res.getString(R.string.liked_songs),
             playlists = res.getString(R.string.playlists),
+            downloads = res.getString(R.string.downloads),
             songCount = { n -> res.getQuantityString(R.plurals.song_count, n, n) },
         ),
         artworkUri = { url -> ArtworkUris.contentUri(artworkAuthority(context), url)?.toUri() },
@@ -77,6 +81,7 @@ class AutoSupport(
             recent = resourceUri(context, R.drawable.ic_auto_history),
             liked = resourceUri(context, R.drawable.ic_auto_favorite),
             playlists = resourceUri(context, R.drawable.ic_auto_playlists),
+            downloads = resourceUri(context, R.drawable.ic_auto_downloads),
             emptyPlaylist = resourceUri(context, R.drawable.ic_auto_music_note),
         ),
     )
@@ -110,6 +115,9 @@ class AutoSupport(
             recentlyPlayed = container.library.recentlyPlayed(CarLibrary.RECENT_LIMIT),
             liked = container.library.favorites(),
             playlists = container.library.playlists(),
+            downloaded = container.downloads.songs()
+                .map { songs -> songs.filter { it.state.status == DownloadStatus.DOWNLOADED }.map { it.song } }
+                .distinctUntilChanged(),
             onError = { e -> AppLog.e(TAG, "cannot watch the library for car updates", e) },
         ) { parentId, count ->
             try {

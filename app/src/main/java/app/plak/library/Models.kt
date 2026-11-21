@@ -2,6 +2,18 @@ package app.plak.library
 
 import app.plak.innertube.Song
 
+/**
+ * Everything in the library that can make a song wanted on the phone, as video ids. Whether liked
+ * songs count is a setting, applied by the download engine.
+ */
+data class DownloadSources(
+    /** Songs pinned on their own. */
+    val pinnedSongIds: Set<String>,
+    /** Songs of pinned playlists. */
+    val pinnedPlaylistSongIds: Set<String>,
+    val likedSongIds: Set<String>,
+)
+
 /** A playlist as shown in a list: enough for a row with a cover collage. */
 data class PlaylistSummary(
     val id: Long,

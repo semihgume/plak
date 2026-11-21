@@ -43,6 +43,13 @@ class StreamChangedException(message: String) :
 object SongCacheKeys {
     fun forVideoId(videoId: String): String = "${YouTubeDataSource.SCHEME}://song/$videoId"
 
+    /** The video id of a key made by [forVideoId], or null for any other key. */
+    fun videoIdOf(key: String): String? {
+        val prefix = forVideoId("")
+        if (!key.startsWith(prefix)) return null
+        return key.substring(prefix.length).takeIf(YouTubeDataSource::isVideoId)
+    }
+
     /** Keys song URIs by video id; anything else keeps Media3's default key. */
     val factory = CacheKeyFactory { spec: DataSpec ->
         YouTubeDataSource.videoIdOf(spec.uri)?.let(::forVideoId) ?: spec.key ?: spec.uri.toString()

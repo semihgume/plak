@@ -20,8 +20,9 @@ class BrowseChangeNotifierTest {
     private val recent = MutableStateFlow(listOf(testSong(1)))
     private val liked = MutableStateFlow(emptyList<Song>())
     private val playlists = MutableStateFlow(listOf(summary(7, 1)))
+    private val downloaded = MutableStateFlow(listOf(testSong(5)))
     private val notified = Collections.synchronizedList(mutableListOf<Pair<String, Int>>())
-    private val notifier = BrowseChangeNotifier(scope, recent, liked, playlists, delayMs = 100) { id, count ->
+    private val notifier = BrowseChangeNotifier(scope, recent, liked, playlists, downloaded, delayMs = 100) { id, count ->
         notified += id to count
     }
 
@@ -63,5 +64,16 @@ class BrowseChangeNotifierTest {
             setOf(BrowseId.Playlists.id to 1, BrowseId.Playlist(7).id to 0, BrowseId.Playlist(8).id to 2),
             notified.toSet(),
         )
+    }
+
+    @Test
+    fun finishedOrRemovedDownloadsNotifyTheDownloadsFolder() {
+        notifier.start()
+        runBlocking { delay(50) }
+        downloaded.value = listOf(testSong(5), testSong(6))
+        awaitNotified(1)
+        downloaded.value = emptyList()
+        awaitNotified(2)
+        assertEquals(listOf(BrowseId.Downloads.id to 2, BrowseId.Downloads.id to 0), notified.toList())
     }
 }

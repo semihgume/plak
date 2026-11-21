@@ -8,8 +8,8 @@ import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import app.plak.diagnostics.AppLog
+import app.plak.downloads.DownloadEngine
 import app.plak.downloads.Downloads
-import app.plak.downloads.NoDownloads
 import app.plak.innertube.InnerTube
 import app.plak.library.LibraryBackup
 import app.plak.library.LibraryRepository
@@ -51,9 +51,12 @@ class AppContainer(context: Context) {
      * The playback cache and the download cache (in `files/audio/`), the player's data source
      * over them and the download engine's. Opened in the background at start.
      */
+    /** Media3's own database (cache indexes, the download index); one per process. */
+    private val media3Database = StandaloneDatabaseProvider(context)
+
     val audioCaches: AudioCaches = AudioCaches(
         rootDir = File(context.filesDir, "audio"),
-        databaseProvider = StandaloneDatabaseProvider(context),
+        databaseProvider = media3Database,
         cacheLimitBytes = settings.cacheLimitBytes,
         networkSourceFactory = YouTubeDataSource.Factory(innerTube, httpClient, resolvedStreams),
         resolver = { videoId, spec ->
@@ -69,8 +72,21 @@ class AppContainer(context: Context) {
 
     val libraryBackup: LibraryBackup by lazy { LibraryBackup(database) }
 
-    /** Songs kept for offline play. A placeholder until the download engine is wired in. */
-    val downloads: Downloads = NoDownloads
+    /**
+     * The download engine: keeps pinned, pinned-playlist and (optionally) liked songs on the
+     * phone. Created on the main thread; it reconciles with the library in the background.
+     */
+    val downloadEngine: DownloadEngine = DownloadEngine(
+        context = context,
+        library = library,
+        settings = settings,
+        caches = audioCaches,
+        databaseProvider = media3Database,
+        scope = scope,
+    ).also { it.start() }
+
+    /** Songs kept for offline play. */
+    val downloads: Downloads get() = downloadEngine
 
     /**
      * Told by the playback service once per playthrough that a song was really played (see

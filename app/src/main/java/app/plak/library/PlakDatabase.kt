@@ -18,8 +18,10 @@ import androidx.room.RoomDatabase
         PlaylistEntity::class,
         PlaylistSongEntity::class,
         HistoryEntity::class,
+        PinnedSongEntity::class,
+        PinnedPlaylistEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 internal abstract class PlakDatabase : RoomDatabase() {
@@ -29,6 +31,8 @@ internal abstract class PlakDatabase : RoomDatabase() {
         const val FILE_NAME = "plak.db"
 
         fun create(context: Context): PlakDatabase =
-            Room.databaseBuilder(context.applicationContext, PlakDatabase::class.java, FILE_NAME).build()
+            Room.databaseBuilder(context.applicationContext, PlakDatabase::class.java, FILE_NAME)
+                .addMigrations(*Migrations.ALL)
+                .build()
     }
 }

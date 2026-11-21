@@ -14,7 +14,9 @@ internal class FakeLibrary(
     var recent: List<Song> = emptyList(),
     var liked: List<Song> = emptyList(),
     var lists: Map<Long, Pair<String, List<Song>>> = emptyMap(),
+    var downloads: List<Song> = emptyList(),
 ) : CarLibrary {
+    override suspend fun downloaded() = downloads
     override suspend fun recentlyPlayed() = recent
     override suspend fun liked() = liked
     override suspend fun playlists() = lists.map { (id, p) ->

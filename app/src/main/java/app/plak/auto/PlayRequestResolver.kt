@@ -188,6 +188,7 @@ class PlayRequestResolver(
         private fun folderName(folder: BrowseId.SongFolder) = when (folder) {
             BrowseId.Recent -> "recently played"
             BrowseId.Liked -> "liked songs"
+            BrowseId.Downloads -> "downloads"
             is BrowseId.Playlist -> "playlist ${folder.playlistId}"
         }
     }

@@ -16,6 +16,7 @@ class PlayRequestResolverTest {
         recent = (1..5).map(::testSong),
         liked = listOf(testSong(10), testSong(11), testSong(12)),
         lists = mapOf(7L to ("Araba" to listOf(testSong(20), testSong(21), testSong(20), testSong(22)))),
+        downloads = listOf(testSong(40), testSong(41), testSong(42)),
     )
     private var searchResults: List<Song> = listOf(testSong(30), testSong(31))
     private var searchError: Exception? = null
@@ -50,6 +51,14 @@ class PlayRequestResolverTest {
         assertEquals(listOf(vid(10), vid(11), vid(12)), r.videoIds())
         assertEquals(1, r.startIndex)
         assertEquals(0L, r.startPositionMs)
+    }
+
+    @Test
+    fun songFromDownloadsPlaysTheDownloadsFromThatSongWithoutSearching() {
+        val r = resolve(PlayRequest(BrowseId.FolderSong(BrowseId.Downloads, 2, vid(42)).id)).items()
+        assertEquals(listOf(vid(40), vid(41), vid(42)), r.videoIds())
+        assertEquals(2, r.startIndex)
+        assertTrue(searches.isEmpty())
     }
 
     @Test

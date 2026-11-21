@@ -7,8 +7,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import app.plak.innertube.Song
 
-// Schema version 1. Any change to these classes needs a new database version and a migration;
-// see PlakDatabase. Foreign keys to `songs` use the default NO ACTION, so a song row can only be
+// Schema version 2 (version 1 plus the two download pin tables). Any change to these classes needs
+// a new database version and a migration; see PlakDatabase and Migrations. Foreign keys to `songs` use the default NO ACTION, so a song row can only be
 // deleted once nothing references it.
 
 /** Metadata cache for every song the library references. */
@@ -76,6 +76,37 @@ internal data class HistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val videoId: String,
     val playedAt: Long,
+)
+
+/**
+ * A song kept on the phone on its own (pinned for download), not through a playlist or a like.
+ * Added in schema version 2. Its metadata lives in `songs`, which is why the row references it.
+ */
+@Entity(
+    tableName = "pinned_songs",
+    foreignKeys = [ForeignKey(entity = SongEntity::class, parentColumns = ["videoId"], childColumns = ["videoId"])],
+)
+internal data class PinnedSongEntity(
+    @PrimaryKey val videoId: String,
+    val pinnedAt: Long,
+)
+
+/**
+ * A playlist whose songs are all kept on the phone, including songs added to it later. Added in
+ * schema version 2; deleting the playlist deletes its pin.
+ */
+@Entity(
+    tableName = "pinned_playlists",
+    foreignKeys = [
+        ForeignKey(
+            entity = PlaylistEntity::class, parentColumns = ["id"], childColumns = ["playlistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+internal data class PinnedPlaylistEntity(
+    @PrimaryKey val playlistId: Long,
+    val pinnedAt: Long,
 )
 
 /** A playlist slot joined with its song, as read back for [PlaylistWithSongs]. */

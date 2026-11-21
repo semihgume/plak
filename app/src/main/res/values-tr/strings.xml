@@ -230,4 +230,15 @@
     <string name="clear_cache">Önbelleği temizle</string>
     <string name="clear_cache_title">Önbellek temizlensin mi?</string>
     <string name="clear_cache_text">Son çaldığınız şarkılar yeniden internetten yüklenir. İndirilenler silinmez.</string>
+
+    <!-- İndirme bildirimi -->
+    <string name="download_channel_name">Şarkı indirme</string>
+    <string name="download_notification_downloading">Şarkılar indiriliyor</string>
+    <string name="download_notification_waiting_wifi">İndirmek için Wi-Fi bekleniyor</string>
+    <string name="download_notification_waiting_network">İndirmek için bağlantı bekleniyor</string>
+    <string name="download_notification_removing">İndirilenler siliniyor</string>
+    <plurals name="download_notification_left">
+        <item quantity="one">%d şarkı kaldı</item>
+        <item quantity="other">%d şarkı kaldı</item>
+    </plurals>
 </resources>

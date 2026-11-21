@@ -44,6 +44,9 @@ internal class FakeNetwork {
 
     @Volatile var offline = false
 
+    /** Opens of these video ids fail with the given exception (a song the server refuses, say). */
+    val refusals = ConcurrentHashMap<String, java.io.IOException>()
+
     /** Fails reads at this absolute position (simulates a dropped connection), once. */
     @Volatile var failReadAt: Long? = null
 
@@ -73,6 +76,7 @@ internal class FakeNetwork {
             spec = dataSpec
             val id = YouTubeDataSource.videoIdOf(dataSpec.uri) ?: error("not a song: ${dataSpec.uri}")
             if (offline) throw networkError(dataSpec)
+            refusals[id]?.let { throw it }
             opens.incrementAndGet()
             val record = files.getValue(id)
             file = record

@@ -18,12 +18,13 @@ class BrowseTreeTest {
         recent = (1..60).map(::testSong),
         liked = listOf(testSong(10)),
         lists = mapOf(7L to ("Araba" to listOf(testSong(20), testSong(21))), 8L to ("Boş" to emptyList())),
+        downloads = listOf(testSong(30), testSong(31)),
     )
     private val tree = BrowseTree(
         library,
-        BrowseTree.Labels("Recently played", "Liked songs", "Playlists") { "$it songs" },
+        BrowseTree.Labels("Recently played", "Liked songs", "Playlists", "Downloads") { "$it songs" },
         artworkUri = { url -> ArtworkUris.contentUri("app.plak.artwork", url)?.let(Uri::parse) },
-        icons = BrowseTree.Icons(null, null, null, Uri.parse("android.resource://app.plak/drawable/note")),
+        icons = BrowseTree.Icons(null, null, null, null, Uri.parse("android.resource://app.plak/drawable/note")),
     )
 
     private fun children(parent: BrowseId, page: Int = 0, pageSize: Int = Int.MAX_VALUE) =
@@ -32,10 +33,11 @@ class BrowseTreeTest {
     private fun MediaItem.style(key: String) = mediaMetadata.extras?.getInt(key)
 
     @Test
-    fun rootHasThreeBrowsableFolders() {
+    fun rootHasFourBrowsableFolders() {
         val root = children(BrowseId.Root)!!
-        assertEquals(listOf("Recently played", "Liked songs", "Playlists"), root.map { it.mediaMetadata.title.toString() })
-        assertEquals(listOf(BrowseId.Recent.id, BrowseId.Liked.id, BrowseId.Playlists.id), root.map { it.mediaId })
+        assertEquals(listOf("Recently played", "Liked songs", "Playlists", "Downloads"), root.map { it.mediaMetadata.title.toString() })
+        assertEquals(listOf(BrowseId.Recent.id, BrowseId.Liked.id, BrowseId.Playlists.id, BrowseId.Downloads.id), root.map { it.mediaId })
+        assertEquals(BrowseTree.ROOT_CHILDREN, root.size)
         assertTrue(root.all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false })
         assertEquals(2, runBlocking { tree.children(BrowseId.Root.id, 0, 10, rootLimit = 2) }!!.size)
         assertEquals(BrowseId.Root.id, tree.root().mediaId)
@@ -83,6 +85,19 @@ class BrowseTreeTest {
         assertEquals(false, empty.mediaMetadata.isPlayable)
         assertEquals("android.resource", empty.mediaMetadata.artworkUri?.scheme)
         assertEquals(2, children(BrowseId.Playlist(7))!!.size)
+    }
+
+    @Test
+    fun downloadsFolderListsDownloadedSongsAsPlayableSongs() {
+        val downloads = children(BrowseId.Downloads)!!
+        assertEquals(listOf(BrowseId.FolderSong(BrowseId.Downloads, 0, vid(30)).id, BrowseId.FolderSong(BrowseId.Downloads, 1, vid(31)).id), downloads.map { it.mediaId })
+        assertTrue(downloads.all { it.mediaMetadata.isPlayable == true && it.mediaMetadata.isBrowsable == false })
+        assertEquals(listOf(vid(31)), children(BrowseId.Downloads, page = 1, pageSize = 1)!!.map { (BrowseId.parse(it.mediaId) as BrowseId.FolderSong).videoId })
+        val folder = runBlocking { tree.item(BrowseId.Downloads.id) }!!
+        assertEquals("Downloads", folder.mediaMetadata.title.toString())
+        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM, folder.style(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE))
+        library.downloads = emptyList()
+        assertEquals(0, children(BrowseId.Downloads)!!.size)
     }
 
     @Test

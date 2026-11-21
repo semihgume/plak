@@ -200,15 +200,90 @@ class LibraryRepository internal constructor(
         dao.clearHistory()
     }
 
+    // --- download pins ---
+
+    /** Songs pinned for download on their own. */
+    fun pinnedSongIds(): Flow<Set<String>> = dao.observePinnedSongIds().map { it.toSet() }.distinctUntilChanged()
+
+    /** Pins or unpins [song] for download. Pinning stores its metadata; pinning twice keeps the first pin time. */
+    suspend fun setSongPinned(song: Song, pinned: Boolean) {
+        database.withTransaction {
+            if (pinned) {
+                val now = clock()
+                dao.putSong(song.toEntity(now), onlyIfNewer = false)
+                dao.insertPinnedSong(PinnedSongEntity(song.videoId, now))
+            } else {
+                dao.deletePinnedSong(song.videoId)
+            }
+        }
+    }
+
+    /** Playlists pinned for download. A deleted playlist loses its pin. */
+    fun pinnedPlaylistIds(): Flow<Set<Long>> = dao.observePinnedPlaylistIds().map { it.toSet() }.distinctUntilChanged()
+
+    /**
+     * Pins or unpins a playlist for download. Unpinning a playlist that does not exist does nothing.
+     * @throws PlaylistNotFoundException when pinning a playlist that does not exist.
+     */
+    suspend fun setPlaylistPinned(playlistId: Long, pinned: Boolean) {
+        database.withTransaction {
+            if (pinned) {
+                if (dao.playlistRow(playlistId) == null) throw PlaylistNotFoundException(playlistId)
+                dao.insertPinnedPlaylist(PinnedPlaylistEntity(playlistId, clock()))
+            } else {
+                dao.deletePinnedPlaylist(playlistId)
+            }
+        }
+    }
+
+    /** Removes every song and playlist pin. */
+    suspend fun unpinAll() {
+        database.withTransaction {
+            dao.deleteAllPinnedSongs()
+            dao.deleteAllPinnedPlaylists()
+        }
+    }
+
+    /**
+     * What could make songs wanted on the phone, read from one snapshot; emits again whenever a pin,
+     * a pinned playlist's songs or the likes change (and possibly on other writes to those tables).
+     */
+    fun downloadSources(): Flow<DownloadSources> =
+        database.invalidationTracker.createFlow(*DOWNLOAD_TABLES)
+            .map { getDownloadSources() }
+            .distinctUntilChanged()
+
+    suspend fun getDownloadSources(): DownloadSources = database.withTransaction {
+        DownloadSources(
+            pinnedSongIds = dao.pinnedSongIds().toSet(),
+            pinnedPlaylistSongIds = dao.pinnedPlaylistSongIds().toSet(),
+            likedSongIds = dao.favoriteIds().toSet(),
+        )
+    }
+
+    /** The stored metadata of [videoIds], by video id; ids without a stored song are left out. */
+    suspend fun getSongs(videoIds: Collection<String>): Map<String, Song> {
+        val result = HashMap<String, Song>(videoIds.size)
+        videoIds.distinct().chunked(MAX_QUERY_ARGS).forEach { chunk ->
+            dao.songs(chunk).forEach { result[it.videoId] = it.toSong() }
+        }
+        return result
+    }
+
     // --- maintenance ---
 
     /**
-     * Deletes cached songs that no favorite, playlist entry or history row refers to. Never called
-     * implicitly. Returns the number of songs deleted.
+     * Deletes cached songs that no favorite, playlist entry, history row or download pin refers to.
+     * Never called implicitly. Returns the number of songs deleted.
      */
     suspend fun deleteUnreferencedSongs(): Int = dao.deleteUnreferencedSongs()
 
     companion object {
+        /** SQLite before 3.32 (minSdk 26 ships 3.18) allows at most 999 bound variables per statement. */
+        internal const val MAX_QUERY_ARGS = 900
+
+        private val DOWNLOAD_TABLES = arrayOf("pinned_songs", "pinned_playlists", "playlist_songs", "favorites")
+
         /** History is pruned to this many newest plays. */
         const val HISTORY_LIMIT = 5000
 

@@ -9,7 +9,8 @@ import java.util.Base64
  * Media ids of the car's browse tree. They never look like a video id (they contain ':'), so
  * the player's own items, whose media id is the bare video id, are never mistaken for them.
  *
- * - `plak:root`, `plak:recent`, `plak:liked`, `plak:playlists`, `plak:playlist/<id>`: folders.
+ * - `plak:root`, `plak:recent`, `plak:liked`, `plak:playlists`, `plak:playlist/<id>`,
+ *   `plak:downloads`: folders.
  * - `<folder>/<index>/<videoId>`: the song at [FolderSong.index] of a song folder, for example
  *   `plak:liked/2/dQw4w9WgXcQ` or `plak:playlist/7/0/dQw4w9WgXcQ`. Playing it plays the folder
  *   from there; the video id finds the song again if the folder changed in the meantime.
@@ -32,6 +33,11 @@ sealed interface BrowseId {
 
     data object Liked : SongFolder {
         override val id = "${PREFIX}liked"
+    }
+
+    /** Fully downloaded songs, most recently added first. */
+    data object Downloads : SongFolder {
+        override val id = "${PREFIX}downloads"
     }
 
     data object Playlists : BrowseId {
@@ -71,6 +77,7 @@ sealed interface BrowseId {
                 "playlists" -> Playlists.takeIf { parts.size == 1 }
                 "recent" -> folderOrSong(Recent, parts.drop(1))
                 "liked" -> folderOrSong(Liked, parts.drop(1))
+                "downloads" -> folderOrSong(Downloads, parts.drop(1))
                 "playlist" -> {
                     val id = parts.getOrNull(1)?.toPositiveLong() ?: return null
                     folderOrSong(Playlist(id), parts.drop(2))

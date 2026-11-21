@@ -17,8 +17,9 @@ import app.plak.library.PlaylistSummary
  * root
  * ├── Recently played   (songs, newest first, at most CarLibrary.RECENT_LIMIT)
  * ├── Liked songs       (songs)
- * └── Playlists         (playlists, grid)
- *     └── <playlist>    (songs)
+ * ├── Playlists         (playlists, grid)
+ * │   └── <playlist>    (songs)
+ * └── Downloads         (fully downloaded songs, most recently added first; play without a network)
  * ```
  *
  * Songs are shown as a list, playlists as a grid with the first song's cover. Empty folders
@@ -37,10 +38,11 @@ class BrowseTree(
         val recentlyPlayed: String,
         val liked: String,
         val playlists: String,
+        val downloads: String,
         val songCount: (Int) -> String,
     )
 
-    class Icons(val recent: Uri?, val liked: Uri?, val playlists: Uri?, val emptyPlaylist: Uri?)
+    class Icons(val recent: Uri?, val liked: Uri?, val playlists: Uri?, val downloads: Uri?, val emptyPlaylist: Uri?)
 
     fun root(): MediaItem = folder(BrowseId.Root, "Plak", null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, songListStyle())
 
@@ -52,6 +54,7 @@ class BrowseTree(
             browsable = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
             playable = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
         )),
+        folder(BrowseId.Downloads, labels.downloads, icons.downloads, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, songListStyle()),
     ).take(limit.coerceAtLeast(1))
 
     /**
@@ -60,7 +63,7 @@ class BrowseTree(
      */
     suspend fun item(id: String): MediaItem? = when (val parsed = BrowseId.parse(id)) {
         BrowseId.Root -> root()
-        BrowseId.Recent, BrowseId.Liked, BrowseId.Playlists -> rootChildren().firstOrNull { it.mediaId == id }
+        BrowseId.Recent, BrowseId.Liked, BrowseId.Playlists, BrowseId.Downloads -> rootChildren().firstOrNull { it.mediaId == id }
         is BrowseId.Playlist -> library.playlists().firstOrNull { it.id == parsed.playlistId }?.let { playlistItem(it) }
         is BrowseId.FolderSong -> {
             val songs = library.songsOf(parsed.folder)

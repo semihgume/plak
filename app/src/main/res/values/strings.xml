@@ -230,4 +230,15 @@
     <string name="clear_cache">Clear cache</string>
     <string name="clear_cache_title">Clear the cache?</string>
     <string name="clear_cache_text">Songs you played recently will load from the network again. Downloads stay.</string>
+
+    <!-- Download notification -->
+    <string name="download_channel_name">Song downloads</string>
+    <string name="download_notification_downloading">Downloading songs</string>
+    <string name="download_notification_waiting_wifi">Waiting for Wi-Fi to download</string>
+    <string name="download_notification_waiting_network">Waiting for a connection to download</string>
+    <string name="download_notification_removing">Removing downloads</string>
+    <plurals name="download_notification_left">
+        <item quantity="one">%d song left</item>
+        <item quantity="other">%d songs left</item>
+    </plurals>
 </resources>

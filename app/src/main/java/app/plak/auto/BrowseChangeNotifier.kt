@@ -14,9 +14,9 @@ import kotlinx.coroutines.launch
 
 /**
  * Tells subscribed car screens that a folder changed, so they reload it: liked songs, play
- * history and playlists are watched; changes within [delayMs] are coalesced into one
- * notification per folder (playing music writes history often). The first value of each flow
- * is the state the car already loaded and is skipped.
+ * history, playlists and the fully downloaded songs are watched; changes within [delayMs] are
+ * coalesced into one notification per folder (playing music writes history often). The first
+ * value of each flow is the state the car already loaded and is skipped.
  *
  * [notify] gets the folder id and its new item count; it runs in [scope] (main thread).
  */
@@ -25,6 +25,8 @@ class BrowseChangeNotifier(
     private val recentlyPlayed: Flow<List<Song>>,
     private val liked: Flow<List<Song>>,
     private val playlists: Flow<List<PlaylistSummary>>,
+    /** Fully downloaded songs, as the Downloads folder lists them. */
+    private val downloaded: Flow<List<Song>>,
     private val delayMs: Long = DELAY_MS,
     private val onError: (Exception) -> Unit = {},
     private val notify: (parentId: String, itemCount: Int) -> Unit,
@@ -40,6 +42,7 @@ class BrowseChangeNotifier(
                 merge(
                     recentlyPlayed.drop(1).map { mapOf(BrowseId.Recent.id to it.size) },
                     liked.drop(1).map { mapOf(BrowseId.Liked.id to it.size) },
+                    downloaded.drop(1).map { mapOf(BrowseId.Downloads.id to it.size) },
                     playlistChanges(),
                 ).collect { changes -> add(changes) }
             } catch (e: CancellationException) {
