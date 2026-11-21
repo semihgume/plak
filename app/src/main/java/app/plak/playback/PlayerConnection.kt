@@ -3,10 +3,7 @@ package app.plak.playback
 import android.content.ComponentName
 import android.content.Context
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -32,9 +29,20 @@ data class PlayerUiState(
     val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
+    /** The play queue in playing order; the player's playlist. */
+    val queue: List<Song> = emptyList(),
+    /** Index of the current song in [queue], or -1 when the queue is empty. */
+    val currentIndex: Int = -1,
+    val hasNext: Boolean = false,
+    val hasPrevious: Boolean = false,
+    val repeat: RepeatMode = RepeatMode.OFF,
     /** Latest playback error not yet shown to the user. */
     val error: PlayerError? = null,
-)
+) {
+    val current: Song? get() = queue.getOrNull(currentIndex)
+}
+
+enum class RepeatMode { OFF, ALL, ONE }
 
 data class PlayerError(val id: Long, val message: String)
 
@@ -55,7 +63,8 @@ class PlayerConnection(context: Context) {
     private var errorCounter = 0L
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = refresh(player)
+        override fun onEvents(player: Player, events: Player.Events) =
+            refresh(player, queueChanged = events.contains(Player.EVENT_TIMELINE_CHANGED))
 
         override fun onPlayerError(error: PlaybackException) = reportError(describe(error))
     }
@@ -77,7 +86,7 @@ class PlayerConnection(context: Context) {
             }
             controller = c
             c.addListener(listener)
-            refresh(c)
+            refresh(c, queueChanged = true)
             pending?.invoke(c)
             pending = null
         }, ContextCompat.getMainExecutor(context))
@@ -93,35 +102,96 @@ class PlayerConnection(context: Context) {
         pending = null
     }
 
-    fun play(song: Song) = withController { c ->
-        val item = MediaItem.Builder()
-            .setMediaId(song.videoId)
-            .setUri(YouTubeDataSource.uriFor(song.videoId))
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(song.title)
-                    .setArtist(song.artists)
-                    .setAlbumTitle(song.album)
-                    .setArtworkUri(song.thumbnailUrl?.toUri())
-                    .build(),
-            )
-            .build()
-        c.setMediaItem(item)
-        c.prepare()
-        c.play()
+    /**
+     * Replaces the queue with [song] and plays it. The service continues with similar songs
+     * by itself when the queue runs out (if autoplay is on).
+     */
+    fun play(song: Song) = playAll(listOf(song), 0)
+
+    /** Replaces the queue with [songs] and plays from [startIndex]. */
+    fun playAll(songs: List<Song>, startIndex: Int = 0) {
+        if (songs.isEmpty()) return
+        withController { c ->
+            c.setMediaItems(songs.map { it.toMediaItem() }, startIndex.coerceIn(0, songs.lastIndex), 0L)
+            c.prepare()
+            c.play()
+        }
+    }
+
+    /** Inserts [song] right after the current one; starts playing it if the queue is empty. */
+    fun playNext(song: Song) = withController { c ->
+        if (c.mediaItemCount == 0) playAll(listOf(song))
+        else c.addMediaItem(c.currentMediaItemIndex + 1, song.toMediaItem())
+    }
+
+    /** Appends [song] to the queue; starts playing it if the queue is empty. */
+    fun addToQueue(song: Song) = withController { c ->
+        if (c.mediaItemCount == 0) playAll(listOf(song)) else c.addMediaItem(song.toMediaItem())
+    }
+
+    fun skipNext() = withController { c ->
+        if (!c.hasNextMediaItem()) return@withController
+        c.seekToNextMediaItem()
+        resume(c)
+    }
+
+    /** Restarts the current song, or goes to the previous one when near its start. */
+    fun skipPrevious() = withController { c ->
+        c.seekToPrevious()
+        resume(c)
+    }
+
+    /** Jumps to the song at [index] of the queue and plays it. */
+    fun skipTo(index: Int) = withController { c ->
+        if (index !in 0 until c.mediaItemCount) return@withController
+        c.seekToDefaultPosition(index)
+        resume(c)
+    }
+
+    fun seekTo(positionMs: Long) = withController { c ->
+        c.seekTo(positionMs.coerceAtLeast(0L))
+        _state.update { it.copy(positionMs = positionMs.coerceAtLeast(0L)) }
+    }
+
+    fun removeAt(index: Int) = withController { c ->
+        if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
+    }
+
+    fun move(fromIndex: Int, toIndex: Int) = withController { c ->
+        val range = 0 until c.mediaItemCount
+        if (fromIndex in range && toIndex in range && fromIndex != toIndex) c.moveMediaItem(fromIndex, toIndex)
+    }
+
+    /** Shuffles the songs after the current one, once. There is no lasting shuffle mode. */
+    fun shuffleUpcoming() = withController { c ->
+        val from = c.currentMediaItemIndex + 1
+        val count = c.mediaItemCount
+        if (count - from < 2) return@withController
+        val upcoming = (from until count).map { c.getMediaItemAt(it) }.shuffled()
+        c.replaceMediaItems(from, count, upcoming)
+    }
+
+    fun cycleRepeat() = withController { c ->
+        c.repeatMode = when (c.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
     }
 
     fun togglePlayPause() = withController { c ->
         if (c.isPlaying) {
             c.pause()
         } else {
-            when (c.playbackState) {
-                Player.STATE_IDLE -> c.prepare()
-                Player.STATE_ENDED -> c.seekToDefaultPosition()
-                else -> Unit
-            }
-            c.play()
+            if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition()
+            resume(c)
         }
+    }
+
+    /** Starts playback, preparing first if the player is idle (fresh, restored, or after an error). */
+    private fun resume(c: MediaController) {
+        if (c.playbackState == Player.STATE_IDLE) c.prepare()
+        c.play()
     }
 
     fun consumeError(id: Long) = _state.update { if (it.error?.id == id) it.copy(error = null) else it }
@@ -134,10 +204,23 @@ class PlayerConnection(context: Context) {
         }
     }
 
-    private fun refresh(player: Player) {
+    private fun refresh(player: Player, queueChanged: Boolean) {
         val metadata = player.mediaMetadata
+        // Rebuilding the queue walks the whole playlist, so only do it when the playlist changed.
+        val queue = if (queueChanged) {
+            (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).toSongOrNull() }
+        } else null
         _state.update {
             it.copy(
+                queue = queue ?: it.queue,
+                currentIndex = if (player.mediaItemCount == 0) -1 else player.currentMediaItemIndex,
+                hasNext = player.hasNextMediaItem(),
+                hasPrevious = player.hasPreviousMediaItem(),
+                repeat = when (player.repeatMode) {
+                    Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+                    Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+                    else -> RepeatMode.OFF
+                },
                 hasMedia = player.currentMediaItem != null,
                 title = metadata.title?.toString(),
                 artist = metadata.artist?.toString(),

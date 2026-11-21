@@ -239,6 +239,8 @@ class YouTubeDataSource(
 
         fun uriFor(videoId: String): Uri = "$SCHEME://$HOST/$videoId".toUri()
 
+        fun isVideoId(text: String): Boolean = VIDEO_ID.matches(text)
+
         fun videoIdOf(uri: Uri): String? =
             uri.takeIf { it.scheme == SCHEME && it.host == HOST }
                 ?.lastPathSegment
