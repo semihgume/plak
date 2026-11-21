@@ -11,13 +11,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,17 +32,18 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.plak.R
 import app.plak.innertube.Song
 import app.plak.library.PlaylistEntry
 import app.plak.library.PlaylistWithSongs
 
 /**
- * One playlist: its cover, name and count, "Play" and "Shuffle", then the entries. Entries are
- * removed from their menu and moved by dragging their handle; both address entries by
- * [PlaylistEntry.entryId] / position, since a song can be in a playlist more than once.
+ * One playlist: its cover, name and count, "Play" and "Shuffle", then the entries in the order
+ * chosen for it, filtered by the search text. Entries are removed from their menu (in any order)
+ * and moved by dragging their handle (only in the custom order, unfiltered); both address entries
+ * by [PlaylistEntry.entryId] / position, since a song can be in a playlist more than once.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistScreen(
     playlist: PlaylistWithSongs?,
@@ -59,6 +58,8 @@ fun PlaylistScreen(
     /** Whether the whole playlist is kept for offline play. */
     downloadPinned: Boolean,
     onDownloadChange: (Boolean) -> Unit,
+    /** The entries in the chosen order, filtered by the search text: what the rows show. */
+    list: SortedSongList<PlaylistEntry>,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
@@ -87,11 +88,17 @@ fun PlaylistScreen(
         )
     }
 
+    val view by list.view.collectAsStateWithLifecycle()
+    val sort by list.sort.collectAsStateWithLifecycle()
+    val search = rememberListSearch(list)
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = { BackButton(onBack) },
+            ListTopBar(
+                title = null,
+                onBack = onBack,
+                search = search,
+                controls = playlist != null && !view?.all.isNullOrEmpty(),
+                sortButton = { SongSortButton(list.list, sort, list::select) },
                 actions = {
                     if (playlist != null) {
                         PlaylistMenu(onRename = { renaming = true }, onDelete = { confirmingDelete = true })
@@ -100,12 +107,17 @@ fun PlaylistScreen(
             )
         },
     ) { padding ->
-        if (playlist == null) return@Scaffold
+        val current = view
+        if (playlist == null || current == null) return@Scaffold
         val entries = playlist.entries
+        val visible = current.shown
         val listState = rememberLazyListState()
-        val reorder = rememberReorderState(listState, entries, source = entries, keyOf = ::entryKey, onMove = onMove)
-        val shown = reorder.items ?: entries
-        val songs = remember(entries) { playlist.songs }
+        ScrollToTopOnChange(listState, current.sort to current.query)
+        // Rows are dragged only in the playlist's own order with nothing filtered out; then
+        // [visible] is the whole playlist and indices are positions.
+        val canReorder = current.canReorder
+        val reorder = rememberReorderState(listState, visible, source = visible, keyOf = ::entryKey, onMove = onMove)
+        val shown = if (canReorder) reorder.items ?: visible else visible
         val removeLabel = stringResource(R.string.remove_from_playlist)
         val moveUp = stringResource(R.string.move_up)
         val moveDown = stringResource(R.string.move_down)
@@ -140,22 +152,30 @@ fun PlaylistScreen(
                 }
             } else {
                 item(key = "buttons", contentType = "buttons") {
-                    PlayShuffleButtons(onPlay = { onPlay(songs, 0) }, onShuffle = { onShuffle(songs) })
+                    PlayShuffleButtons(
+                        onPlay = { playShown(visible, 0) { it.song }.let { onPlay(it.songs, it.index) } },
+                        onShuffle = { onShuffle(visible.map { it.song }) },
+                        enabled = visible.isNotEmpty(),
+                    )
+                }
+                if (current.noMatches) {
+                    item(key = "no-matches", contentType = "empty") { NoMatchesMessage(current.query) }
                 }
             }
             itemsIndexed(shown, key = { _, entry -> entryKey(entry) }, contentType = { _, _ -> "song" }) { index, entry ->
                 val key = entryKey(entry)
-                val enabled = !reorder.isBusy
+                val enabled = !(canReorder && reorder.isBusy)
                 val elevation by reorderRowElevation(reorder, key)
                 SongRow(
                     song = entry.song,
                     liked = entry.song.videoId in favoriteIds,
-                    onClick = { onPlay(songs, entry.position) },
-                    modifier = Modifier.reorderableItem(this, reorder, key),
+                    // Rows are disabled while a move is pending, so [shown] is [visible] here.
+                    onClick = { playShown(shown, index) { it.song }.let { onPlay(it.songs, it.index) } },
+                    modifier = if (canReorder) Modifier.reorderableItem(this, reorder, key) else Modifier.animateItem(),
                     enabled = enabled,
                     elevation = elevation,
                     removeAction = RowAction(removeLabel) { onRemoveEntry(entry.entryId) },
-                    accessibilityActions = if (!enabled) emptyList() else buildList {
+                    accessibilityActions = if (!enabled || !canReorder) emptyList() else buildList {
                         if (index > 0) {
                             add(CustomAccessibilityAction(moveUp) { onMove(entry.position, entry.position - 1); true })
                         }
@@ -163,7 +183,7 @@ fun PlaylistScreen(
                             add(CustomAccessibilityAction(moveDown) { onMove(entry.position, entry.position + 1); true })
                         }
                     },
-                    trailing = { DragHandle(reorder, key) },
+                    trailing = { if (canReorder) DragHandle(reorder, key) },
                 )
             }
         }

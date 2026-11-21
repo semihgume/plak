@@ -14,35 +14,34 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.plak.R
 import app.plak.innertube.Song
 
 /**
  * A library list of songs (liked songs, recently played): "Play" and "Shuffle" on top, then the
- * songs; tapping one plays the list from it. [songs] is null while loading.
+ * songs in the order chosen for [list], filtered by its search text. Playing uses what is shown:
+ * tapping a song plays the shown list from it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SongListScreen(
     title: String,
-    songs: List<Song>?,
+    list: SortedSongList<Song>,
     favoriteIds: Set<String>,
     emptyText: String,
     onBack: () -> Unit,
@@ -52,30 +51,47 @@ fun SongListScreen(
     /** Shown above "Play" and "Shuffle" (the liked songs' download toggle). */
     header: @Composable () -> Unit = {},
 ) {
+    val view by list.view.collectAsStateWithLifecycle()
+    val sort by list.sort.collectAsStateWithLifecycle()
+    val search = rememberListSearch(list)
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { BackButton(onBack) },
+            ListTopBar(
+                title = title,
+                onBack = onBack,
+                search = search,
+                controls = !view?.all.isNullOrEmpty(),
+                sortButton = { SongSortButton(list.list, sort, list::select) },
                 actions = actions,
             )
         },
     ) { padding ->
+        val current = view
         when {
-            songs == null -> Unit
-            songs.isEmpty() -> EmptyMessage(emptyText, Modifier.padding(padding))
+            current == null -> Unit
+            current.all.isEmpty() -> EmptyMessage(emptyText, Modifier.padding(padding))
             else -> {
+                val songs = current.shown
                 val keys = remember(songs) { occurrenceKeys(songs.map { it.videoId }) }
+                val listState = rememberLazyListState()
+                ScrollToTopOnChange(listState, current.sort to current.query)
                 LazyColumn(
-                    state = rememberLazyListState(),
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = padding.plusBottom(8.dp),
                 ) {
                     item(key = "header", contentType = "header") {
                         Column {
                             header()
-                            PlayShuffleButtons(onPlay = { onPlay(songs, 0) }, onShuffle = { onShuffle(songs) })
+                            PlayShuffleButtons(
+                                onPlay = { onPlay(songs, 0) },
+                                onShuffle = { onShuffle(songs) },
+                                enabled = songs.isNotEmpty(),
+                            )
                         }
+                    }
+                    if (current.noMatches) {
+                        item(key = "no-matches", contentType = "empty") { NoMatchesMessage(current.query) }
                     }
                     itemsIndexed(songs, key = { i, _ -> keys[i] }, contentType = { _, _ -> "song" }) { index, song ->
                         SongRow(

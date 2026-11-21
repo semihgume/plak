@@ -306,4 +306,34 @@
         <item quantity="one">%d song left</item>
         <item quantity="other">%d songs left</item>
     </plurals>
+    <!-- Sorting and searching inside a library list -->
+    <string name="sort_button_description">Order: %1$s</string>
+    <string name="sort_key_direction">%1$s, %2$s</string>
+    <string name="sort_custom">Custom order</string>
+    <string name="sort_added">Date added</string>
+    <string name="sort_title">Title</string>
+    <string name="sort_artist">Artist</string>
+    <string name="sort_album">Album</string>
+    <string name="sort_duration">Duration</string>
+    <string name="sort_play_count">Times played</string>
+    <string name="sort_last_played">Last played</string>
+    <string name="sort_size">Size</string>
+    <string name="sort_updated">Last changed</string>
+    <string name="sort_created">Date created</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_song_count">Number of songs</string>
+    <string name="sort_dir_a_z">A to Z</string>
+    <string name="sort_dir_z_a">Z to A</string>
+    <string name="sort_dir_newest">Newest first</string>
+    <string name="sort_dir_oldest">Oldest first</string>
+    <string name="sort_dir_shortest">Shortest first</string>
+    <string name="sort_dir_longest">Longest first</string>
+    <string name="sort_dir_most">Most first</string>
+    <string name="sort_dir_fewest">Fewest first</string>
+    <string name="sort_dir_largest">Largest first</string>
+    <string name="sort_dir_smallest">Smallest first</string>
+    <string name="search_in_list">Search in this list</string>
+    <string name="search_in_list_hint">Title, artist or album</string>
+    <string name="close_search">Close search</string>
+    <string name="list_no_matches">No songs match “%1$s”.</string>
 </resources>

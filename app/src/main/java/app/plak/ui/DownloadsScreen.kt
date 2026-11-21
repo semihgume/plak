@@ -11,14 +11,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +29,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.plak.R
 import app.plak.downloads.DownloadStatus
 import app.plak.downloads.DownloadedSong
@@ -38,14 +37,14 @@ import app.plak.downloads.StorageUse
 import app.plak.innertube.Song
 
 /**
- * Every kept song, most recently added first, with its state and size. "Play" and "Shuffle" play
- * the fully downloaded ones; failed downloads can be retried; everything can be removed at once.
- * [songs] is null while loading.
+ * Every kept song, in the order chosen for the list ([list]; most recently added first unless
+ * changed) and filtered by its search text, with its state and size. "Play" and "Shuffle" play
+ * the fully downloaded ones among those shown; failed downloads can be retried; everything can be
+ * removed at once.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadsScreen(
-    songs: List<DownloadedSong>?,
+    list: SortedSongList<DownloadedSong>,
     storage: StorageUse?,
     favoriteIds: Set<String>,
     downloadOnWifiOnly: Boolean,
@@ -70,33 +69,44 @@ fun DownloadsScreen(
         )
     }
 
+    val view by list.view.collectAsStateWithLifecycle()
+    val sort by list.sort.collectAsStateWithLifecycle()
+    val search = rememberListSearch(list)
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.downloads)) },
-                navigationIcon = { BackButton(onBack) },
+            ListTopBar(
+                title = stringResource(R.string.downloads),
+                onBack = onBack,
+                search = search,
+                controls = !view?.all.isNullOrEmpty(),
+                sortButton = { SongSortButton(list.list, sort, list::select) },
                 actions = {
-                    if (!songs.isNullOrEmpty()) DownloadsMenu(onRemoveAll = { confirmingRemoveAll = true })
+                    if (!view?.all.isNullOrEmpty()) DownloadsMenu(onRemoveAll = { confirmingRemoveAll = true })
                 },
             )
         },
     ) { padding ->
+        val current = view
         when {
-            songs == null -> Unit
-            songs.isEmpty() -> EmptyMessage(stringResource(R.string.downloads_empty), Modifier.padding(padding))
+            current == null -> Unit
+            current.all.isEmpty() -> EmptyMessage(stringResource(R.string.downloads_empty), Modifier.padding(padding))
             else -> {
+                val songs = current.shown
                 val playable = remember(songs) { playableDownloads(songs) }
-                val ids = remember(songs) { songs.map { it.song.videoId } }
+                // The summary counts every kept song, whatever the search shows.
+                val allIds = remember(current.all) { current.all.map { it.song.videoId } }
                 // Keys must be unique even if the engine ever listed a song twice.
-                val keys = remember(ids) { occurrenceKeys(ids) }
+                val keys = remember(songs) { occurrenceKeys(songs.map { it.song.videoId }) }
                 val retryLabel = stringResource(R.string.retry_download)
+                val listState = rememberLazyListState()
+                ScrollToTopOnChange(listState, current.sort to current.query)
                 LazyColumn(
-                    state = rememberLazyListState(),
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = padding.plusBottom(8.dp),
                 ) {
                     item(key = "summary", contentType = "summary") {
-                        DownloadsSummary(ids, storage, downloadOnWifiOnly, onRetryFailed)
+                        DownloadsSummary(allIds, storage, downloadOnWifiOnly, onRetryFailed)
                     }
                     item(key = "buttons", contentType = "buttons") {
                         PlayShuffleButtons(
@@ -105,16 +115,19 @@ fun DownloadsScreen(
                             enabled = playable.isNotEmpty(),
                         )
                     }
-                    itemsIndexed(songs, key = { i, _ -> keys[i] }, contentType = { _, _ -> "song" }) { _, item ->
+                    if (current.noMatches) {
+                        item(key = "no-matches", contentType = "empty") { NoMatchesMessage(current.query) }
+                    }
+                    itemsIndexed(songs, key = { i, _ -> keys[i] }, contentType = { _, _ -> "song" }) { index, item ->
                         val song = item.song
                         val failed = item.state.status == DownloadStatus.FAILED
                         SongRow(
                             song = song,
                             liked = song.videoId in favoriteIds,
                             onClick = {
-                                val index = playable.indexOf(song)
                                 // A song still on its way plays from the network, on its own.
-                                if (index >= 0) onPlay(playable, index) else onPlay(listOf(song), 0)
+                                val request = playShownDownload(songs, index)
+                                onPlay(request.songs, request.index)
                             },
                             extraActions = if (failed) {
                                 listOf(RowAction(retryLabel) { onRetry(song.videoId) })

@@ -15,6 +15,10 @@ import app.plak.library.InvalidBackupException
 import app.plak.library.LibraryBackup
 import app.plak.library.LibraryRepository
 import app.plak.library.PlaylistSummary
+import app.plak.sorting.ListSortPrefs
+import app.plak.sorting.PlaylistSort
+import app.plak.sorting.PlaylistSortKey
+import app.plak.sorting.sortedPlaylists
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -23,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -63,6 +68,7 @@ class LibraryViewModel(
     private val library: LibraryRepository,
     private val backup: LibraryBackup,
     private val resolver: ContentResolver,
+    private val sorts: ListSortPrefs,
 ) : ViewModel() {
     private val whileShown = SharingStarted.WhileSubscribed(5_000)
 
@@ -70,6 +76,15 @@ class LibraryViewModel(
     val favorites: StateFlow<List<Song>?> = library.favorites().stateIn(viewModelScope, whileShown, null)
     val favoriteIds: StateFlow<Set<String>> = library.favoriteIds().stateIn(viewModelScope, whileShown, emptySet())
     val playlists: StateFlow<List<PlaylistSummary>?> = library.playlists().stateIn(viewModelScope, whileShown, null)
+
+    /** The order of the playlists on the Library screen, remembered on this phone. */
+    val playlistSort: StateFlow<PlaylistSort> = sorts.playlistSort
+
+    /** [playlists] in [playlistSort] order, for the Library screen. */
+    val sortedPlaylists: StateFlow<List<PlaylistSummary>?> =
+        combine(library.playlists(), sorts.playlistSort) { playlists, sort -> playlists.sortedPlaylists(sort) }
+            .stateIn(viewModelScope, whileShown, null)
+
     val recentlyPlayed: StateFlow<List<Song>?> =
         library.recentlyPlayed(RECENTLY_PLAYED_LIMIT).stateIn(viewModelScope, whileShown, null)
 
@@ -128,8 +143,14 @@ class LibraryViewModel(
     fun renamePlaylist(id: Long, name: String) = write { library.renamePlaylist(id, name) }
 
     fun deletePlaylist(id: Long, name: String) = write {
-        if (library.deletePlaylist(id)) _events.send(LibraryEvent.PlaylistDeleted(name))
+        if (library.deletePlaylist(id)) {
+            sorts.forgetPlaylist(id)
+            _events.send(LibraryEvent.PlaylistDeleted(name))
+        }
     }
+
+    /** Picks how the Library screen orders the playlists; the current key again flips the direction. */
+    fun selectPlaylistSort(key: PlaylistSortKey) = sorts.setPlaylistSort(sorts.playlistSort.value.select(key))
 
     fun removeFromPlaylist(entryId: Long) = write { library.removeFromPlaylist(entryId) }
 
@@ -221,7 +242,12 @@ class LibraryViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as PlakApp
-                LibraryViewModel(app.container.library, app.container.libraryBackup, app.contentResolver)
+                LibraryViewModel(
+                    app.container.library,
+                    app.container.libraryBackup,
+                    app.contentResolver,
+                    app.container.listSorts,
+                )
             }
         }
     }

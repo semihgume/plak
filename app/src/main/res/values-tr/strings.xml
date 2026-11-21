@@ -304,4 +304,34 @@
         <item quantity="one">%d şarkı kaldı</item>
         <item quantity="other">%d şarkı kaldı</item>
     </plurals>
+    <!-- Kütüphane listelerinde sıralama ve arama -->
+    <string name="sort_button_description">Sıralama: %1$s</string>
+    <string name="sort_key_direction">%1$s, %2$s</string>
+    <string name="sort_custom">Özel sıra</string>
+    <string name="sort_added">Eklenme tarihi</string>
+    <string name="sort_title">Şarkı adı</string>
+    <string name="sort_artist">Sanatçı</string>
+    <string name="sort_album">Albüm</string>
+    <string name="sort_duration">Süre</string>
+    <string name="sort_play_count">Çalınma sayısı</string>
+    <string name="sort_last_played">Son çalınma</string>
+    <string name="sort_size">Boyut</string>
+    <string name="sort_updated">Son değişiklik</string>
+    <string name="sort_created">Oluşturulma tarihi</string>
+    <string name="sort_name">Ad</string>
+    <string name="sort_song_count">Şarkı sayısı</string>
+    <string name="sort_dir_a_z">A’dan Z’ye</string>
+    <string name="sort_dir_z_a">Z’den A’ya</string>
+    <string name="sort_dir_newest">Önce en yeni</string>
+    <string name="sort_dir_oldest">Önce en eski</string>
+    <string name="sort_dir_shortest">Önce en kısa</string>
+    <string name="sort_dir_longest">Önce en uzun</string>
+    <string name="sort_dir_most">Önce en çok</string>
+    <string name="sort_dir_fewest">Önce en az</string>
+    <string name="sort_dir_largest">Önce en büyük</string>
+    <string name="sort_dir_smallest">Önce en küçük</string>
+    <string name="search_in_list">Bu listede ara</string>
+    <string name="search_in_list_hint">Şarkı, sanatçı veya albüm</string>
+    <string name="close_search">Aramayı kapat</string>
+    <string name="list_no_matches">“%1$s” ile eşleşen şarkı yok.</string>
 </resources>

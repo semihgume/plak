@@ -44,16 +44,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.plak.R
 import app.plak.library.PlaylistSummary
+import app.plak.sorting.PlaylistSort
+import app.plak.sorting.PlaylistSortKey
 
 /**
  * The Library tab: liked songs, recently played, downloads, then the playlists with "New playlist" at
- * their head. [likedCount] and [playlists] are null while loading.
+ * their head; the top bar's sort button orders the playlists. [likedCount] and [playlists] are
+ * null while loading.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     likedCount: Int?,
+    /** Already in [playlistSort] order. */
     playlists: List<PlaylistSummary>?,
+    playlistSort: PlaylistSort,
+    onSelectPlaylistSort: (PlaylistSortKey) -> Unit,
     onOpenLiked: () -> Unit,
     onOpenRecentlyPlayed: () -> Unit,
     /** Kept songs in any state; null while loading. */
@@ -80,7 +86,10 @@ fun LibraryScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.tab_library)) },
-                actions = { SettingsButton(onOpenSettings) },
+                actions = {
+                    if (!playlists.isNullOrEmpty()) PlaylistSortButton(playlistSort, onSelectPlaylistSort)
+                    SettingsButton(onOpenSettings)
+                },
             )
         },
     ) { padding ->

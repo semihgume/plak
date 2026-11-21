@@ -70,6 +70,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import app.plak.R
+import app.plak.downloads.DownloadedSong
 import app.plak.innertube.AlbumItem
 import app.plak.innertube.ArtistItem
 import app.plak.innertube.LogLevel
@@ -78,6 +79,7 @@ import app.plak.innertube.Song
 import app.plak.playback.PlayerConnection
 import app.plak.settings.AppLanguages
 import app.plak.settings.AppSettings
+import app.plak.sorting.SongListId
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -222,7 +224,11 @@ fun AppRoot(
         )
     }
 
-    CompositionLocalProvider(LocalSongActions provides songActions, LocalDownloadUi provides downloadUi) {
+    CompositionLocalProvider(
+        LocalSongActions provides songActions,
+        LocalDownloadUi provides downloadUi,
+        LocalCoveredByPlayer provides showPlayer,
+    ) {
         Box(Modifier.fillMaxSize()) {
             val backStackEntry by navController.currentBackStackEntryAsState()
             val destination = backStackEntry?.destination
@@ -324,11 +330,14 @@ fun AppRoot(
                     navigation<LibraryGraph>(startDestination = LibraryRoute) {
                         composable<LibraryRoute> { entry ->
                             val favorites by library.favorites.collectAsStateWithLifecycle()
-                            val playlists by library.playlists.collectAsStateWithLifecycle()
+                            val playlists by library.sortedPlaylists.collectAsStateWithLifecycle()
+                            val playlistSort by library.playlistSort.collectAsStateWithLifecycle()
                             val downloadedSongs by downloads.songs.collectAsStateWithLifecycle()
                             LibraryScreen(
                                 likedCount = favorites?.size,
                                 playlists = playlists,
+                                playlistSort = playlistSort,
+                                onSelectPlaylistSort = library::selectPlaylistSort,
                                 onOpenLiked = dropUnlessResumed { navController.navigate(LikedSongsRoute) },
                                 onOpenRecentlyPlayed = dropUnlessResumed { navController.navigate(RecentlyPlayedRoute) },
                                 downloadCount = downloadedSongs?.size,
@@ -346,9 +355,11 @@ fun AppRoot(
                         composable<LikedSongsRoute> {
                             val favorites by library.favorites.collectAsStateWithLifecycle()
                             val downloadLiked by downloadLikedState
+                            val liked: SongListViewModel<Song> =
+                                viewModel(factory = SongListViewModel.songs(SongListId.Liked, library.favorites))
                             SongListScreen(
                                 title = stringResource(R.string.liked_songs),
-                                songs = favorites,
+                                list = liked.list,
                                 favoriteIds = favoriteIds,
                                 emptyText = stringResource(R.string.liked_songs_empty),
                                 onBack = dropUnlessResumed { navController.popBackStack() },
@@ -381,9 +392,11 @@ fun AppRoot(
                                     onDismiss = { confirmingClear = false },
                                 )
                             }
+                            val recentList: SongListViewModel<Song> =
+                                viewModel(factory = SongListViewModel.songs(SongListId.Recent, library.recentlyPlayed))
                             SongListScreen(
                                 title = stringResource(R.string.recently_played),
-                                songs = recent,
+                                list = recentList.list,
                                 favoriteIds = favoriteIds,
                                 emptyText = stringResource(R.string.recently_played_empty),
                                 onBack = dropUnlessResumed { navController.popBackStack() },
@@ -399,11 +412,12 @@ fun AppRoot(
                             )
                         }
                         composable<DownloadsRoute> {
-                            val songs by downloads.songs.collectAsStateWithLifecycle()
+                            val downloadList: SongListViewModel<DownloadedSong> =
+                                viewModel(factory = SongListViewModel.downloads(downloads.songs))
                             val storage by downloads.storage.collectAsStateWithLifecycle()
                             val wifiOnly by settings.downloadOnWifiOnly.collectAsStateWithLifecycle()
                             DownloadsScreen(
-                                songs = songs,
+                                list = downloadList.list,
                                 storage = storage,
                                 favoriteIds = favoriteIds,
                                 downloadOnWifiOnly = wifiOnly,
@@ -439,6 +453,7 @@ fun AppRoot(
                                 onMove = { from, to -> library.moveInPlaylist(playlistVm.playlistId, from, to) },
                                 downloadPinned = playlistVm.playlistId in pinnedPlaylists,
                                 onDownloadChange = { pinned -> downloads.setPlaylistPinned(playlistVm.playlistId, pinned) },
+                                list = playlistVm.entries,
                             )
                         }
                         catalogPages(navController, library, saver, playList)
