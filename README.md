@@ -20,7 +20,8 @@ Version 0.1.0. What works today:
   lists can be sorted and searched
 - Offline: played songs are cached on disk; songs, playlists and liked songs can be downloaded and
   play without a network
-- Android Auto: browse the library and downloads, search, like, previous/next
+- Android Auto: browse the library, downloads and recommendations, open albums, artists and playlists,
+  search, like, previous/next
 - A diagnostics screen with a one-tap self-test and a copyable report that contains no personal data
 - English and Turkish, following the phone or chosen in settings
 
