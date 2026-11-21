@@ -2,9 +2,9 @@
 <resources>
     <string name="app_name">Plak</string>
     <string name="search_hint">Search songs</string>
-    <string name="search_idle">Search YouTube Music for a song.</string>
+    <string name="search_idle">Search for a song.</string>
     <string name="search_empty">No songs found for “%1$s”.</string>
-    <string name="search_error_network">Could not reach YouTube. Check your connection.</string>
+    <string name="search_error_network">Could not reach the music service. Check your connection.</string>
     <string name="search_error_generic">Search failed: %1$s</string>
     <string name="retry">Retry</string>
     <string name="play">Play</string>
