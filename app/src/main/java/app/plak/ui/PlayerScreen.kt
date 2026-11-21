@@ -221,9 +221,11 @@ private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
     val duration = state.durationMs
     var scrubbing by remember(state.currentIndex, state.current?.videoId) { mutableStateOf<Float?>(null) }
     val end = duration.coerceAtLeast(1L).toFloat()
-    val shown = (scrubbing ?: state.positionMs.toFloat()).coerceIn(0f, end)
-    val elapsed = formatPlaybackTime(shown.toLong())
-    val total = formatPlaybackTime(duration)
+    // The duration is unknown until the song is prepared (for example right after the queue was
+    // restored); the thumb then stays at the start instead of jumping to the end.
+    val shown = if (duration > 0) (scrubbing ?: state.positionMs.toFloat()).coerceIn(0f, end) else 0f
+    val elapsed = formatPlaybackTime(if (duration > 0) shown.toLong() else state.positionMs)
+    val total = if (duration > 0) formatPlaybackTime(duration) else state.current?.durationText ?: formatPlaybackTime(0)
     val label = stringResource(R.string.song_position)
     val position = stringResource(R.string.time_of, elapsed, total)
     Slider(
