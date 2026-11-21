@@ -4,6 +4,7 @@ import app.plak.innertube.NetworkException
 import app.plak.innertube.ParseException
 import app.plak.innertube.SongsPage
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -96,6 +97,50 @@ class CatalogPlaylistViewModelTest {
         vm.loadMore()
         assertFalse(vm.content().moreFailed)
         assertEquals(songs(1..3), vm.content().songs)
+    }
+
+    @Test
+    fun `shuffle runs once at a time with the loaded content and shows that it runs`() {
+        catalog.playlistHandler = { _, _ -> playlistPage(songs(1..2), continuation = "c1") }
+        val vm = CatalogPlaylistViewModel(catalog, "PL1", null, testScope())
+        val gate = CompletableDeferred<Unit>()
+        var given: PlaylistContent? = null
+        var runs = 0
+
+        vm.shuffle { content ->
+            runs++
+            given = content
+            gate.await()
+        }
+        assertTrue(vm.content().shuffling)
+        assertEquals(songs(1..2), given?.songs)
+        assertEquals("c1", given?.continuation)
+
+        // A second press while it runs does nothing.
+        vm.shuffle { runs++ }
+        assertEquals(1, runs)
+
+        gate.complete(Unit)
+        assertFalse(vm.content().shuffling)
+        vm.shuffle { runs++ }
+        assertEquals(2, runs)
+    }
+
+    @Test
+    fun `closing the page cancels its shuffle`() {
+        catalog.playlistHandler = { _, _ -> playlistPage(songs(1..2), continuation = "c1") }
+        val page = testScope()
+        val vm = CatalogPlaylistViewModel(catalog, "PL1", null, page)
+        val gate = CompletableDeferred<Unit>()
+        var finished = false
+
+        vm.shuffle {
+            gate.await()
+            finished = true
+        }
+        page.cancel()
+        gate.complete(Unit)
+        assertFalse(finished)
     }
 
     @Test

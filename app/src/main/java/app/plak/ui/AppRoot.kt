@@ -112,6 +112,9 @@ fun AppRoot(
         DownloadUi(downloadStates, pinnedSongIds, downloadLikedState)
     }
     val saver: SaveCopyViewModel = viewModel(factory = SaveCopyViewModel.Factory)
+    val playlistQueue: PlaylistQueueViewModel = viewModel(factory = PlaylistQueueViewModel.Factory)
+    // The view model outlives a rotation; the activity's player connection does not.
+    LaunchedEffect(playlistQueue, playerConnection) { playlistQueue.attach(playerConnection) }
     val resources = LocalResources.current
     val navController = rememberNavController()
 
@@ -154,6 +157,9 @@ fun AppRoot(
     LaunchedEffect(downloads) {
         downloads.events.collect { showMessage(it.message(resources)) }
     }
+    LaunchedEffect(playlistQueue) {
+        playlistQueue.events.collect { showMessage(it.message(resources)) }
+    }
 
     /**
      * Opens a catalog page in the tab the user is in, from anywhere: the player and the queue
@@ -165,6 +171,14 @@ fun AppRoot(
         navController.leaveSettings()
         navController.navigate(route)
     }
+    /** Opens one of the user's playlists in the Library tab, from anywhere (a saved copy). */
+    val openOwnPlaylist: (Long) -> Unit = { id ->
+        showQueue = false
+        showPlayer = false
+        navController.leaveSettings()
+        navController.selectTab(TopLevelTab.LIBRARY)
+        navController.navigate(PlaylistRoute(id))
+    }
     LaunchedEffect(saver) {
         saver.events.collect { event ->
             if (event is SaveCopyEvent.Saved) {
@@ -175,22 +189,30 @@ fun AppRoot(
                         actionLabel = resources.getString(R.string.open),
                         duration = SnackbarDuration.Long,
                     )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        showQueue = false
-                        showPlayer = false
-                        navController.leaveSettings()
-                        navController.selectTab(TopLevelTab.LIBRARY)
-                        navController.navigate(PlaylistRoute(event.playlistId))
-                    }
+                    if (result == SnackbarResult.ActionPerformed) openOwnPlaylist(event.playlistId)
                 }
             } else {
                 showMessage(event.message(resources))
             }
         }
     }
+    val savedBefore by saver.question.collectAsStateWithLifecycle()
+    savedBefore?.let { question ->
+        SavedBeforeDialog(
+            copyName = question.playlistName,
+            onOpen = {
+                saver.dismissQuestion()
+                openOwnPlaylist(question.playlistId)
+            },
+            onSaveAnother = saver::saveAnother,
+            onDismiss = saver::dismissQuestion,
+        )
+    }
 
     val playList: (List<Song>, Int) -> Unit = { songs, index ->
         askForNotificationsOnce()
+        // A newer request replaces a whole playlist that is still loading.
+        playlistQueue.cancel()
         playerConnection.playAll(songs, index)
     }
     val shuffle: (List<Song>) -> Unit = { songs -> if (songs.isNotEmpty()) playList(songs.shuffled(), 0) }
@@ -307,7 +329,7 @@ fun AppRoot(
                                 onOpenSettings = dropUnlessResumed { navController.navigate(SettingsRoute) },
                             )
                         }
-                        catalogPages(navController, library, saver, playList)
+                        catalogPages(navController, library, saver, playlistQueue, askForNotificationsOnce, playList)
                     }
                     navigation<ExploreGraph>(startDestination = ExploreRoute) {
                         composable<ExploreRoute> { entry ->
@@ -325,7 +347,7 @@ fun AppRoot(
                                 onOpenSettings = dropUnlessResumed { navController.navigate(SettingsRoute) },
                             )
                         }
-                        catalogPages(navController, library, saver, playList)
+                        catalogPages(navController, library, saver, playlistQueue, askForNotificationsOnce, playList)
                     }
                     navigation<LibraryGraph>(startDestination = LibraryRoute) {
                         composable<LibraryRoute> { entry ->
@@ -456,7 +478,7 @@ fun AppRoot(
                                 list = playlistVm.entries,
                             )
                         }
-                        catalogPages(navController, library, saver, playList)
+                        catalogPages(navController, library, saver, playlistQueue, askForNotificationsOnce, playList)
                     }
                     composable<SettingsRoute> {
                         // Activity-scoped, as before: a running self-test outlives the screen.
@@ -661,6 +683,11 @@ private fun SaveCopyEvent.message(resources: Resources): String = when (this) {
     is SaveCopyEvent.LoadFailed -> resources.getString(R.string.save_copy_load_failed_message, name)
     is SaveCopyEvent.NoSongs -> resources.getString(R.string.save_copy_no_songs_message, name)
     is SaveCopyEvent.WriteFailed -> resources.getString(R.string.save_copy_write_failed_message, name, detail)
+}
+
+private fun PlaylistQueueEvent.message(resources: Resources): String = when (this) {
+    is PlaylistQueueEvent.RestFailed -> resources.getString(R.string.queue_playlist_rest_failed_message, name)
+    is PlaylistQueueEvent.ShuffleIncomplete -> resources.getString(R.string.queue_playlist_shuffle_incomplete_message, name)
 }
 
 private fun LibraryEvent.message(resources: Resources): String = when (this) {

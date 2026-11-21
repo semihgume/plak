@@ -20,11 +20,17 @@ import app.plak.innertube.Song
  * reached from and that tab's back stack keeps it.
  *
  * @param saver activity-scoped, so a "Save to library" outlives the page that started it.
+ * @param playlistQueue activity-scoped, so the rest of a service playlist is queued after its
+ *   page is closed.
+ * @param beforePlay called when the user starts playback from a service playlist (the other pages
+ *   go through [playList], which calls it itself).
  */
 fun NavGraphBuilder.catalogPages(
     navController: NavController,
     library: LibraryViewModel,
     saver: SaveCopyViewModel,
+    playlistQueue: PlaylistQueueViewModel,
+    beforePlay: () -> Unit,
     playList: (List<Song>, Int) -> Unit,
 ) {
     val shuffle: (List<Song>) -> Unit = { songs -> if (songs.isNotEmpty()) playList(songs.shuffled(), 0) }
@@ -68,6 +74,7 @@ fun NavGraphBuilder.catalogPages(
         val saving by saver.saving.collectAsStateWithLifecycle()
         val key = SaveCopyViewModel.playlistKey(entry.toRoute<CatalogPlaylistRoute>().playlistId)
         val untitled = stringResource(R.string.untitled_playlist)
+        val nameOf = { content: PlaylistContent -> content.header.title.ifBlank { untitled } }
         CatalogPlaylistScreen(
             state = state,
             favoriteIds = favoriteIds,
@@ -76,11 +83,18 @@ fun NavGraphBuilder.catalogPages(
             onRetry = vm::retry,
             onLoadMore = vm::loadMore,
             onNearEnd = vm::loadMoreIfIdle,
-            onPlay = playList,
-            onShuffle = shuffle,
-            onSave = { content ->
-                saver.save(key, content.header.title.ifBlank { untitled }, content.songs, content.continuation)
+            // The whole playlist: playback starts with what is loaded, the rest follows.
+            onPlay = { content, index ->
+                beforePlay()
+                playlistQueue.play(nameOf(content), content.songs, index, content.continuation)
             },
+            // Loads every page first; runs in the page's scope, so closing the page cancels it.
+            onShuffle = { content ->
+                beforePlay()
+                val name = nameOf(content)
+                vm.shuffle { loaded -> playlistQueue.shuffle(name, loaded.songs, loaded.continuation) }
+            },
+            onSave = { content -> saver.save(key, nameOf(content), content.songs, content.continuation) },
         )
     }
     composable<ArtistAlbumsRoute> { entry ->

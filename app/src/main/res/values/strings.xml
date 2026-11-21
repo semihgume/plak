@@ -135,6 +135,11 @@
     <string name="save_copy_load_failed_message">Not all songs of “%1$s” could be loaded. Nothing was saved.</string>
     <string name="save_copy_no_songs_message">“%1$s” has no playable songs. Nothing was saved.</string>
     <string name="save_copy_write_failed_message">“%1$s” could not be saved: %2$s</string>
+    <string name="save_copy_exists_title">Already saved</string>
+    <string name="save_copy_exists_text">You saved this to your playlists before, as “%1$s”.</string>
+    <string name="save_copy_again">Save again</string>
+    <string name="queue_playlist_rest_failed_message">Not all songs of “%1$s” could be loaded. Playing the songs loaded so far.</string>
+    <string name="queue_playlist_shuffle_incomplete_message">Not all songs of “%1$s” could be loaded. Shuffling the songs loaded so far.</string>
     <plurals name="unavailable_songs">
         <item quantity="one">%d song is unavailable and is not shown</item>
         <item quantity="other">%d songs are unavailable and are not shown</item>

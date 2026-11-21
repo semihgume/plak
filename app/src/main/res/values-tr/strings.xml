@@ -133,6 +133,11 @@
     <string name="save_copy_load_failed_message">“%1$s” listesinin şarkılarının tamamı yüklenemedi. Hiçbir şey kaydedilmedi.</string>
     <string name="save_copy_no_songs_message">“%1$s” içinde çalınabilecek şarkı yok. Hiçbir şey kaydedilmedi.</string>
     <string name="save_copy_write_failed_message">“%1$s” kaydedilemedi: %2$s</string>
+    <string name="save_copy_exists_title">Zaten kaydedilmiş</string>
+    <string name="save_copy_exists_text">Bunu daha önce çalma listelerinize “%1$s” adıyla kaydettiniz.</string>
+    <string name="save_copy_again">Yeniden kaydet</string>
+    <string name="queue_playlist_rest_failed_message">“%1$s” listesinin şarkılarının tamamı yüklenemedi. Yüklenen şarkılar çalınıyor.</string>
+    <string name="queue_playlist_shuffle_incomplete_message">“%1$s” listesinin şarkılarının tamamı yüklenemedi. Yüklenen şarkılar karışık çalınıyor.</string>
     <plurals name="unavailable_songs">
         <item quantity="one">%d şarkı kullanılamıyor ve gösterilmiyor</item>
         <item quantity="other">%d şarkı kullanılamıyor ve gösterilmiyor</item>

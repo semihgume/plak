@@ -138,6 +138,8 @@ data class PlaylistContent(
     val loadingMore: Boolean = false,
     /** The last attempt to load the next page failed; [CatalogPlaylistViewModel.loadMore] tries again. */
     val moreFailed: Boolean = false,
+    /** "Shuffle" is loading the whole playlist ([CatalogPlaylistViewModel.shuffle]). */
+    val shuffling: Boolean = false,
 )
 
 /** A service playlist, loaded page by page as the list is scrolled. */
@@ -193,6 +195,25 @@ class CatalogPlaylistViewModel(
     fun loadMoreIfIdle() {
         val content = (_state.value as? PageState.Loaded)?.page ?: return
         if (!content.moreFailed) loadMore()
+    }
+
+    /**
+     * "Shuffle": runs [shuffle] with the playlist as loaded now, unless it is running already.
+     * [PlaylistContent.shuffling] is set meanwhile. It runs in this page's scope, so closing the
+     * page cancels it and no music starts afterwards; leaving the page open in the back stack
+     * (another page on top, another tab) does not.
+     */
+    fun shuffle(shuffle: suspend (PlaylistContent) -> Unit) {
+        val content = (_state.value as? PageState.Loaded)?.page ?: return
+        if (content.shuffling) return
+        updateContent { it.copy(shuffling = true) }
+        viewModelScope.launch {
+            try {
+                shuffle(content)
+            } finally {
+                updateContent { it.copy(shuffling = false) }
+            }
+        }
     }
 
     private fun updateContent(change: (PlaylistContent) -> PlaylistContent) {

@@ -2,15 +2,22 @@ package app.plak.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import app.plak.catalog.QueueAccess
+import app.plak.catalog.QueueEntry
+import app.plak.catalog.QueuePlayer
+import app.plak.diagnostics.AppLog
 import app.plak.innertube.Song
 import com.google.common.util.concurrent.ListenableFuture
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -20,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 data class PlayerUiState(
     val hasMedia: Boolean = false,
@@ -50,8 +58,11 @@ data class PlayerError(val id: Long, val message: String)
 /**
  * The UI's handle on [PlaybackService]: owns a [MediaController] between [connect] and
  * [disconnect] and mirrors the player into [state]. Must be used on the main thread.
+ *
+ * Songs it adds to the queue may carry a tag in their metadata extras (see [QueueEntry]), so a
+ * whole-playlist start can later tell whether the queue is still its own.
  */
-class PlayerConnection(context: Context) {
+class PlayerConnection(context: Context) : QueuePlayer {
     private val context = context.applicationContext
     private val scope = MainScope()
     private val _state = MutableStateFlow(PlayerUiState())
@@ -75,8 +86,7 @@ class PlayerConnection(context: Context) {
 
     fun connect() {
         if (future != null) return
-        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        val f = MediaController.Builder(context, token).buildAsync()
+        val f = MediaController.Builder(context, sessionToken()).buildAsync()
         future = f
         f.addListener({
             if (future !== f) return@addListener
@@ -117,22 +127,107 @@ class PlayerConnection(context: Context) {
     /** Replaces the queue with [songs] and plays from [startIndex]. */
     fun playAll(songs: List<Song>, startIndex: Int = 0) {
         if (songs.isEmpty()) return
-        withController { c ->
-            c.setMediaItems(songs.map { it.toMediaItem() }, startIndex.coerceIn(0, songs.lastIndex), 0L)
-            c.prepare()
-            c.play()
+        withController { c -> setQueue(c, songs, startIndex, tag = null) }
+    }
+
+    /**
+     * Inserts [song] right after the current one; starts playing it if the queue is empty. The
+     * song is tagged as added from the phone (see [QueueEntry]).
+     */
+    fun playNext(song: Song) = withController { c ->
+        if (c.mediaItemCount == 0) playAll(listOf(song))
+        else c.addMediaItem(c.currentMediaItemIndex + 1, song.toTaggedItem(ADDED_TAG))
+    }
+
+    /** Appends [song] to the queue; starts playing it if the queue is empty. Tagged as [playNext] does. */
+    fun addToQueue(song: Song) = withController { c ->
+        if (c.mediaItemCount == 0) playAll(listOf(song)) else c.addMediaItem(song.toTaggedItem(ADDED_TAG))
+    }
+
+    /**
+     * [QueuePlayer]: runs [action] on the queue with the connected controller; while the app is
+     * in the background (disconnected), with a short-lived controller of its own, released soon
+     * after.
+     */
+    override suspend fun <T> withQueue(action: (QueueAccess) -> T): T? = suspendCancellableCoroutine { cont ->
+        onController { c ->
+            if (!cont.isActive) return@onController
+            val result = if (c == null) {
+                null
+            } else {
+                try {
+                    action(ControllerQueue(c))
+                } catch (e: Exception) {
+                    AppLog.e(TAG, "Queue change failed: ${e.javaClass.simpleName}", e)
+                    null
+                }
+            }
+            cont.resume(result)
         }
     }
 
-    /** Inserts [song] right after the current one; starts playing it if the queue is empty. */
-    fun playNext(song: Song) = withController { c ->
-        if (c.mediaItemCount == 0) playAll(listOf(song))
-        else c.addMediaItem(c.currentMediaItemIndex + 1, song.toMediaItem())
+    /**
+     * Calls [action] on the main thread with a controller: the connected one, the one being
+     * connected once it is ready, or else one connected just for [action]; null if that fails.
+     */
+    private fun onController(action: (MediaController?) -> Unit) {
+        controller?.let { return action(it) }
+        val connecting = future
+        if (connecting != null) {
+            // Runs after connect()'s own listener, which sets the controller (or gives up).
+            connecting.addListener({ onController(action) }, ContextCompat.getMainExecutor(context))
+            return
+        }
+        val f = MediaController.Builder(context, sessionToken()).buildAsync()
+        f.addListener({
+            val c = try {
+                f.get()
+            } catch (e: Exception) {
+                AppLog.w(TAG, "Could not reach the player: ${e.javaClass.simpleName}")
+                null
+            }
+            try {
+                action(c)
+            } finally {
+                // Kept a moment so that the commands just sent are carried out before it goes.
+                scope.launch {
+                    delay(SHORT_LIVED_CONTROLLER_MS)
+                    MediaController.releaseFuture(f)
+                }
+            }
+        }, ContextCompat.getMainExecutor(context))
     }
 
-    /** Appends [song] to the queue; starts playing it if the queue is empty. */
-    fun addToQueue(song: Song) = withController { c ->
-        if (c.mediaItemCount == 0) playAll(listOf(song)) else c.addMediaItem(song.toMediaItem())
+    private fun sessionToken() = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+
+    private fun setQueue(c: MediaController, songs: List<Song>, startIndex: Int, tag: String?) {
+        c.setMediaItems(songs.map { it.toTaggedItem(tag) }, startIndex.coerceIn(0, songs.lastIndex), 0L)
+        c.prepare()
+        c.play()
+    }
+
+    /** The queue as [c] has it, for [withQueue]. */
+    private inner class ControllerQueue(private val c: MediaController) : QueueAccess {
+        override val entries: List<QueueEntry>
+            get() = List(c.mediaItemCount) { i ->
+                val item = c.getMediaItemAt(i)
+                QueueEntry(item.mediaId, item.mediaMetadata.extras?.getString(EXTRA_QUEUE_TAG))
+            }
+
+        override val currentIndex: Int get() = if (c.mediaItemCount == 0) -1 else c.currentMediaItemIndex
+
+        override fun start(songs: List<Song>, startIndex: Int, tag: String) {
+            if (songs.isNotEmpty()) setQueue(c, songs, startIndex, tag)
+        }
+
+        override fun insert(index: Int, songs: List<Song>, tag: String) {
+            if (songs.isEmpty()) return
+            val at = index.coerceIn(0, c.mediaItemCount)
+            // Like autoplay: a player that ran out of songs before these arrived goes on with them.
+            val ended = c.playbackState == Player.STATE_ENDED && c.currentMediaItemIndex == at - 1
+            c.addMediaItems(at, songs.map { it.toTaggedItem(tag) })
+            if (ended && c.playWhenReady) c.seekToDefaultPosition(at)
+        }
     }
 
     fun skipNext() = withController { c ->
@@ -305,10 +400,30 @@ class PlayerConnection(context: Context) {
             ?: error.errorCodeName
 
     private companion object {
+        const val TAG = "player"
+
         /** How long the service gets to skip or retry before an error is shown. */
         const val ERROR_GRACE_MS = 1_500L
 
         /** The same error message is shown at most once in this period. */
         const val ERROR_REPEAT_MS = 120_000L
+
+        /** How long a controller connected for one [withQueue] call is kept. */
+        const val SHORT_LIVED_CONTROLLER_MS = 2_000L
+
+        /** Metadata extra holding a queue entry's tag ([QueueEntry.tag]). */
+        const val EXTRA_QUEUE_TAG = "app.plak.queueTag"
+
+        /** The tag of a song added with [playNext] or [addToQueue]. */
+        const val ADDED_TAG = "added"
+
+        /** [toMediaItem], with [tag] in the metadata extras when it is set. */
+        fun Song.toTaggedItem(tag: String?): MediaItem {
+            val item = toMediaItem()
+            if (tag == null) return item
+            val metadata = item.mediaMetadata
+            val extras = Bundle(metadata.extras ?: Bundle.EMPTY).apply { putString(EXTRA_QUEUE_TAG, tag) }
+            return item.buildUpon().setMediaMetadata(metadata.buildUpon().setExtras(extras).build()).build()
+        }
     }
 }

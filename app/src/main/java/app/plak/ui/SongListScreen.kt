@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -113,9 +114,18 @@ fun BackButton(onBack: () -> Unit) {
     }
 }
 
-/** "Play" and "Shuffle" side by side, at the top of a song list. */
+/**
+ * "Play" and "Shuffle" side by side, at the top of a song list. While [shuffling] (the songs to
+ * shuffle are still loading), "Shuffle" shows a spinner and cannot be pressed.
+ */
 @Composable
-fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun PlayShuffleButtons(
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shuffling: Boolean = false,
+) {
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -126,11 +136,15 @@ fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modi
         }
         OutlinedButton(
             onClick = onShuffle,
-            enabled = enabled,
+            enabled = enabled && !shuffling,
             modifier = Modifier.weight(1f),
             contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
         ) {
-            Icon(painterResource(R.drawable.ic_shuffle), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+            if (shuffling) {
+                CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), strokeWidth = 2.dp)
+            } else {
+                Icon(painterResource(R.drawable.ic_shuffle), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+            }
             Text(stringResource(R.string.shuffle), Modifier.padding(start = ButtonDefaults.IconSpacing))
         }
     }

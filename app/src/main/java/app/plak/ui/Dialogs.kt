@@ -105,6 +105,33 @@ fun ConfirmDialog(
 }
 
 /**
+ * "Save to library" on an album or playlist saved before: says so, naming the copy
+ * ([copyName], as it is called now), and offers to open it or to save another copy.
+ */
+@Composable
+fun SavedBeforeDialog(
+    copyName: String,
+    onOpen: () -> Unit,
+    onSaveAnother: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.save_copy_exists_title)) },
+        text = { Text(stringResource(R.string.save_copy_exists_text, copyName)) },
+        confirmButton = {
+            TextButton(onClick = onOpen) { Text(stringResource(R.string.open)) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = onSaveAnother) { Text(stringResource(R.string.save_copy_again)) }
+            }
+        },
+    )
+}
+
+/**
  * "Add to playlist": the playlists, newest first, and "New playlist", which asks for a name and
  * creates the playlist with the songs in it.
  */

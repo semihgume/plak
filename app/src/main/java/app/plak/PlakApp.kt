@@ -7,6 +7,8 @@ import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
+import app.plak.catalog.SavedCopies
+import app.plak.catalog.SavedCopyStore
 import app.plak.diagnostics.AppLog
 import app.plak.downloads.DownloadEngine
 import app.plak.downloads.Downloads
@@ -125,6 +127,10 @@ class AppContainer(context: Context) {
 
     /** The order chosen for each list of the library; remembered on the phone. */
     val listSorts: ListSortPrefs = ListSortStore(context.getSharedPreferences(ListSortStore.FILE, Context.MODE_PRIVATE))
+
+    /** Which playlist each album or service playlist was saved as; on the phone only, not in the backup. */
+    val savedCopies: SavedCopies =
+        SavedCopyStore(context.getSharedPreferences(SavedCopyStore.FILE, Context.MODE_PRIVATE))
 
     /** Songs kept for offline play. */
     val downloads: Downloads get() = downloadEngine

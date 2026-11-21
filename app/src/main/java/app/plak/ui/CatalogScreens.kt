@@ -163,6 +163,8 @@ private fun LazyListScope.songsSection(
     onSave: () -> Unit,
     /** Further pages exist, so "Save" has something to copy even while [songs] is empty. */
     hasMore: Boolean = false,
+    /** "Shuffle" is loading the songs it needs; see [PlayShuffleButtons]. */
+    shuffling: Boolean = false,
 ) {
     if (songs.isEmpty() && !hasMore) {
         item(key = "no-songs", contentType = "empty") {
@@ -181,6 +183,7 @@ private fun LazyListScope.songsSection(
                 onPlay = { onPlay(songs, 0) },
                 onShuffle = { onShuffle(songs) },
                 enabled = songs.isNotEmpty(),
+                shuffling = shuffling,
             )
             SaveToLibraryButton(saving, onSave, Modifier.padding(horizontal = 16.dp))
         }
@@ -336,6 +339,10 @@ fun ArtistScreen(
 
 // --- service playlist ---
 
+/**
+ * A service playlist (also an artist's "show all" songs). Play, Shuffle and a tap on a song get
+ * the content as loaded so far, with its continuation, so that the whole list can be queued.
+ */
 @Composable
 fun CatalogPlaylistScreen(
     state: PageState<PlaylistContent>,
@@ -347,8 +354,8 @@ fun CatalogPlaylistScreen(
     onLoadMore: () -> Unit,
     /** The end of the list is in view: load the next page unless the last attempt failed. */
     onNearEnd: () -> Unit,
-    onPlay: (songs: List<Song>, index: Int) -> Unit,
-    onShuffle: (List<Song>) -> Unit,
+    onPlay: (content: PlaylistContent, index: Int) -> Unit,
+    onShuffle: (PlaylistContent) -> Unit,
     onSave: (PlaylistContent) -> Unit,
 ) {
     CatalogScaffold(title = "", onBack = onBack) { padding ->
@@ -393,16 +400,17 @@ fun CatalogPlaylistScreen(
                 songsSection(
                     songs = songs,
                     saving = saving,
-                    onPlay = onPlay,
-                    onShuffle = onShuffle,
+                    onPlay = { _, index -> onPlay(content, index) },
+                    onShuffle = { onShuffle(content) },
                     onSave = { onSave(content) },
                     hasMore = content.continuation != null,
+                    shuffling = content.shuffling,
                 )
                 itemsIndexed(songs, key = { i, _ -> "song-$i" }, contentType = { _, _ -> "song" }) { index, song ->
                     SongRow(
                         song = song,
                         liked = song.videoId in favoriteIds,
-                        onClick = { onPlay(songs, index) },
+                        onClick = { onPlay(content, index) },
                     )
                 }
                 if (content.continuation != null) {
