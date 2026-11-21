@@ -45,19 +45,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.plak.R
 import app.plak.diagnostics.BuildInfo
 import app.plak.diagnostics.LogEntry
 import app.plak.downloads.StorageUse
-import app.plak.innertube.LogLevel
 import app.plak.innertube.SelfTest
 import app.plak.settings.AppSettings
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
 
 /** What the Storage section shows. [use] is null until the first figures arrive. */
 data class StorageSettingsState(
@@ -68,8 +64,9 @@ data class StorageSettingsState(
 )
 
 /**
- * Settings: playback toggles, storage (downloads and the cache), the library backup, then Diagnostics (what the app is using, the last error, a
- * self-test and the event log, with "copy report" for bug reports).
+ * Settings: playback toggles, storage (downloads and the cache), the library backup, then
+ * Diagnostics (what the app is using, the last error, a self-test, "copy report" for bug reports
+ * and a link to the event log, which has its own screen).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,7 +74,9 @@ fun SettingsScreen(
     info: BuildInfo,
     lastError: LogEntry?,
     selfTest: SelfTestUiState,
-    entries: List<LogEntry>,
+    /** Size of the event log and how many of its entries are errors, for the link's summary. */
+    logCount: Int,
+    logErrorCount: Int,
     backup: BackupUiState,
     autoplay: Boolean,
     onAutoplayChange: (Boolean) -> Unit,
@@ -95,7 +94,7 @@ fun SettingsScreen(
     onRunSelfTest: () -> Unit,
     /** Copies the report; returns true when the app should confirm it (the system does on Android 13+). */
     onCopyReport: () -> Boolean,
-    onClearLog: () -> Unit,
+    onOpenEventLog: () -> Unit,
     /** Open the system's save dialog for a backup file. */
     onExportBackup: () -> Unit,
     /** Open the system's file picker for a backup to restore. */
@@ -194,7 +193,7 @@ fun SettingsScreen(
             item {
                 InfoRow(
                     stringResource(R.string.diag_last_error),
-                    lastError?.let { "${formatTime(it.timeMs)} · ${it.tag}: ${it.message}" }
+                    lastError?.let { "${formatLogTime(it.timeMs)} · ${it.tag}: ${it.message}" }
                         ?: stringResource(R.string.diag_no_error),
                     valueColor = if (lastError != null) MaterialTheme.colorScheme.error else Color.Unspecified,
                 )
@@ -203,29 +202,20 @@ fun SettingsScreen(
             item { SectionHeader(stringResource(R.string.selftest)) }
             selfTestSection(selfTest, onRunSelfTest)
 
-            item { SectionHeader(stringResource(R.string.event_log)) }
+            item { SectionHeader(stringResource(R.string.report_and_log)) }
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(onClick = {
-                        if (onCopyReport()) scope.launch { snackbarHostState.showSnackbar(copiedText) }
-                    }) { Text(stringResource(R.string.copy_report)) }
-                    OutlinedButton(onClick = onClearLog) { Text(stringResource(R.string.clear_log)) }
-                }
+                Button(
+                    onClick = { if (onCopyReport()) scope.launch { snackbarHostState.showSnackbar(copiedText) } },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                ) { Text(stringResource(R.string.copy_report)) }
             }
-            if (entries.isEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.event_log_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
+            item {
+                LinkRow(
+                    title = stringResource(R.string.event_log),
+                    summary = eventLogSummary(logCount, logErrorCount),
+                    onClick = onOpenEventLog,
+                )
             }
-            items(entries.asReversed(), key = { it.id }) { LogRow(it) }
         }
     }
 }
@@ -523,23 +513,27 @@ private fun InfoRow(label: String, value: String, valueColor: Color = Color.Unsp
     }
 }
 
+/** A row that opens another screen. */
 @Composable
-private fun LogRow(entry: LogEntry) {
-    val color = when (entry.level) {
-        LogLevel.ERROR -> MaterialTheme.colorScheme.error
-        LogLevel.WARN -> MaterialTheme.colorScheme.tertiary
-        LogLevel.INFO -> MaterialTheme.colorScheme.onSurface
-        LogLevel.DEBUG -> MaterialTheme.colorScheme.onSurfaceVariant
+private fun LinkRow(title: String, summary: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Text(
-        "${formatTime(entry.timeMs)} ${entry.level.letter} ${entry.tag}: ${entry.message}",
-        style = MaterialTheme.typography.bodySmall,
-        fontFamily = FontFamily.Monospace,
-        color = color,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-    )
 }
 
-/** Local date and time as the device formats it; the copied report uses UTC instead. */
-private fun formatTime(ms: Long): String =
-    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM).format(Date(ms))
+@Composable
+private fun eventLogSummary(count: Int, errorCount: Int): String = when {
+    count == 0 -> stringResource(R.string.event_log_empty)
+    errorCount == 0 -> pluralStringResource(R.plurals.event_log_count, count, count)
+    else -> stringResource(
+        R.string.event_log_summary,
+        pluralStringResource(R.plurals.event_log_count, count, count),
+        pluralStringResource(R.plurals.event_log_errors, errorCount, errorCount),
+    )
+}

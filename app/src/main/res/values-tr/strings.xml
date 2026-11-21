@@ -40,8 +40,21 @@
     <string name="selftest_failed">Başarısız</string>
     <string name="selftest_skipped">Atlandı</string>
     <string name="selftest_duration">%1$d ms</string>
+    <string name="report_and_log">Rapor ve günlük</string>
     <string name="event_log">Olay günlüğü</string>
     <string name="event_log_empty">Henüz olay yok.</string>
+    <string name="event_log_no_problems">Uyarı ya da hata yok.</string>
+    <string name="event_log_summary">%1$s · %2$s</string>
+    <plurals name="event_log_count">
+        <item quantity="one">%d kayıt</item>
+        <item quantity="other">%d kayıt</item>
+    </plurals>
+    <plurals name="event_log_errors">
+        <item quantity="one">%d hata</item>
+        <item quantity="other">%d hata</item>
+    </plurals>
+    <string name="log_filter_all">Hepsi</string>
+    <string name="log_filter_problems">Uyarı ve hatalar</string>
     <string name="copy_report">Raporu kopyala</string>
     <string name="clear_log">Günlüğü temizle</string>
     <string name="report_copied">Rapor kopyalandı</string>

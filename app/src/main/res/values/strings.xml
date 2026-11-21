@@ -40,8 +40,21 @@
     <string name="selftest_failed">Failed</string>
     <string name="selftest_skipped">Skipped</string>
     <string name="selftest_duration">%1$d ms</string>
+    <string name="report_and_log">Report and log</string>
     <string name="event_log">Event log</string>
     <string name="event_log_empty">No events yet.</string>
+    <string name="event_log_no_problems">No warnings or errors.</string>
+    <string name="event_log_summary">%1$s · %2$s</string>
+    <plurals name="event_log_count">
+        <item quantity="one">%d event</item>
+        <item quantity="other">%d events</item>
+    </plurals>
+    <plurals name="event_log_errors">
+        <item quantity="one">%d error</item>
+        <item quantity="other">%d errors</item>
+    </plurals>
+    <string name="log_filter_all">All</string>
+    <string name="log_filter_problems">Warnings and errors</string>
     <string name="copy_report">Copy report</string>
     <string name="clear_log">Clear log</string>
     <string name="report_copied">Report copied</string>

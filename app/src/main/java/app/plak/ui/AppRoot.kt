@@ -67,6 +67,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import app.plak.R
+import app.plak.innertube.LogLevel
 import app.plak.innertube.Song
 import app.plak.playback.PlayerConnection
 import app.plak.settings.AppSettings
@@ -379,7 +380,8 @@ fun AppRoot(
                             info = diagnostics.buildInfo,
                             lastError = lastError,
                             selfTest = selfTest,
-                            entries = entries,
+                            logCount = entries.size,
+                            logErrorCount = remember(entries) { entries.count { it.level == LogLevel.ERROR } },
                             backup = backup,
                             autoplay = autoplay,
                             onAutoplayChange = settings::setAutoplay,
@@ -399,11 +401,21 @@ fun AppRoot(
                             onBack = dropUnlessResumed { navController.popBackStack() },
                             onRunSelfTest = diagnostics::runSelfTest,
                             onCopyReport = { copyReport(diagnostics.report()) },
-                            onClearLog = diagnostics::clearLog,
+                            onOpenEventLog = dropUnlessResumed { navController.navigate(EventLogRoute) },
                             onExportBackup = { exportLauncher.launch(backupFileName(LocalDate.now())) },
                             // Some file managers do not label .json files as JSON.
                             onRestoreBackup = { restoreLauncher.launch(RESTORE_MIME_TYPES) },
                             onDismissBackupResult = library::dismissBackupResult,
+                        )
+                    }
+                    composable<EventLogRoute> {
+                        val diagnostics: DiagnosticsViewModel =
+                            viewModel(viewModelStoreOwner = activityOwner, factory = DiagnosticsViewModel.Factory)
+                        val entries by diagnostics.entries.collectAsStateWithLifecycle()
+                        EventLogScreen(
+                            entries = entries,
+                            onBack = dropUnlessResumed { navController.popBackStack() },
+                            onClearLog = diagnostics::clearLog,
                         )
                     }
                 }

@@ -8,7 +8,8 @@ import kotlinx.serialization.Serializable
 /*
  * Navigation destinations (type-safe routes for navigation-compose). Each bottom-bar tab is a
  * nested graph so that switching tabs saves and restores that tab's whole back stack.
- * Settings sits at the root: it is opened from either tab and covers the bottom bar.
+ * Settings sits at the root: it is opened from either tab and covers the bottom bar, as does
+ * the event log that is opened from it.
  * The full-screen player and the queue are not destinations; they are overlays (see AppRoot).
  */
 
@@ -23,6 +24,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object DownloadsRoute
 
 @Serializable data object SettingsRoute
+@Serializable data object EventLogRoute
 
 /** The bottom navigation bar's destinations, in display order. */
 enum class TopLevelTab(val graph: Any, val root: Any, @param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
