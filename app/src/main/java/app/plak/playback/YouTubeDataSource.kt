@@ -34,13 +34,15 @@ import java.io.InterruptedIOException
 class YouTubeDataSource(
     private val innerTube: InnerTube,
     private val httpClient: OkHttpClient,
+    private val resolvedStreams: ResolvedStreams,
 ) : BaseDataSource(/* isNetwork = */ true) {
 
     class Factory(
         private val innerTube: InnerTube,
         private val httpClient: OkHttpClient,
+        private val resolvedStreams: ResolvedStreams,
     ) : DataSource.Factory {
-        override fun createDataSource(): DataSource = YouTubeDataSource(innerTube, httpClient)
+        override fun createDataSource(): DataSource = YouTubeDataSource(innerTube, httpClient, resolvedStreams)
     }
 
     private var dataSpec: DataSpec? = null
@@ -198,7 +200,7 @@ class YouTubeDataSource(
     }
 
     private fun resolve(id: String, exclude: Set<String>, spec: DataSpec): AudioStream = try {
-        runBlocking { innerTube.resolveAudio(id, exclude) }
+        runBlocking { innerTube.resolveAudio(id, exclude) }.also(resolvedStreams::record)
     } catch (e: InterruptedException) {
         Thread.currentThread().interrupt()
         throw InterruptedIOException("Interrupted while resolving $id")

@@ -24,9 +24,11 @@ class StreamResolverTest {
         url: String? = "https://cdn.example/$itag",
         length: String? = "1000",
         cipher: String? = null,
+        loudness: Double? = null,
     ) = PlayerResponse.Format(
         itag = itag, url = url, mimeType = mime, bitrate = bitrate,
         contentLength = length, approxDurationMs = "60000", signatureCipher = cipher,
+        loudnessDb = loudness,
     )
 
     private val opus = "audio/webm; codecs=\"opus\""
@@ -172,6 +174,71 @@ class StreamResolverTest {
             assertTrue(e.attempts.isEmpty())
         }
         assertEquals(0, player.calls.get())
+    }
+
+    // --- loudness -------------------------------------------------------------------------
+
+    private fun withAudioConfig(response: PlayerResponse, config: PlayerResponse.AudioConfig) =
+        response.copy(playerConfig = PlayerResponse.PlayerConfig(config))
+
+    /** Shape of VISIONOS `audioConfig` as measured on 2026-11-21 (no global `loudnessDb`). */
+    private val visionOsAudioConfig = PlayerResponse.AudioConfig(
+        perceptualLoudnessDb = -4.73, trackAbsoluteLoudnessLkfs = -4.73,
+        loudnessTargetLkfs = -14.0, enablePerFormatLoudness = true,
+    )
+
+    @Test
+    fun `loudness comes from the chosen format`() = runTest {
+        val response = withAudioConfig(
+            ok(format(251, opus, 136_000, loudness = 9.26), format(140, aac, 130_000, loudness = 9.27)),
+            visionOsAudioConfig,
+        )
+        val stream = resolver(FakePlayer(mapOf("VISIONOS" to { response }))).resolve("vid")
+        assertEquals(251, stream.itag)
+        assertEquals(9.26, stream.loudnessDb!!, 1e-9)
+    }
+
+    @Test
+    fun `loudness falls back to track loudness minus target`() = runTest {
+        val response = withAudioConfig(ok(format(251, opus, 136_000)), visionOsAudioConfig)
+        val stream = resolver(FakePlayer(mapOf("VISIONOS" to { response }))).resolve("vid")
+        assertEquals(9.27, stream.loudnessDb!!, 1e-9)
+    }
+
+    @Test
+    fun `global loudnessDb wins over the absolute values`() = runTest {
+        val response = withAudioConfig(
+            ok(format(251, opus, 136_000)),
+            visionOsAudioConfig.copy(loudnessDb = -3.0),
+        )
+        assertEquals(-3.0, resolver(FakePlayer(mapOf("VISIONOS" to { response }))).resolve("vid").loudnessDb!!, 1e-9)
+    }
+
+    @Test
+    fun `loudness is null when the response carries none`() = runTest {
+        val noTarget = withAudioConfig(
+            ok(format(251, opus, 136_000)),
+            PlayerResponse.AudioConfig(perceptualLoudnessDb = -8.0),
+        )
+        assertNull(resolver(FakePlayer(mapOf("VISIONOS" to { ok(format(251, opus, 1)) }))).resolve("a").loudnessDb)
+        assertNull(resolver(FakePlayer(mapOf("VISIONOS" to { noTarget }))).resolve("b").loudnessDb)
+    }
+
+    @Test
+    fun `loudness fields are parsed from a player response`() {
+        val text = """{"playabilityStatus":{"status":"OK"},
+            "playerConfig":{"audioConfig":{"perceptualLoudnessDb":-13.01,"enablePerFormatLoudness":true,
+              "trackAbsoluteLoudnessLkfs":-13.01,"loudnessTargetLkfs":-14,
+              "loudnessNormalizationConfig":{"applyStatefulNormalization":false}}},
+            "streamingData":{"adaptiveFormats":[{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"",
+              "loudnessDb":0.97999954,"trackAbsoluteLoudnessLkfs":-13.02}]}}"""
+        val response = json.decodeFromString(PlayerResponse.serializer(), text)
+        val config = response.playerConfig!!.audioConfig!!
+        assertEquals(-13.01, config.perceptualLoudnessDb!!, 1e-9)
+        assertEquals(-14.0, config.loudnessTargetLkfs!!, 1e-9)
+        assertEquals(true, config.enablePerFormatLoudness)
+        assertEquals(0.99, config.relativeLoudnessDb()!!, 1e-9)
+        assertEquals(0.97999954, response.streamingData!!.adaptiveFormats.single().loudnessDb!!, 1e-9)
     }
 
     // --- cache --------------------------------------------------------------------------

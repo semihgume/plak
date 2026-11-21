@@ -1,7 +1,10 @@
 package app.plak
 
 import android.app.Application
+import android.content.Context
 import app.plak.innertube.InnerTube
+import app.plak.playback.ResolvedStreams
+import app.plak.settings.AppSettings
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -10,13 +13,18 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /** Shared singletons for the whole app; no DI framework in M1. */
-class AppContainer {
+class AppContainer(context: Context) {
     val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
     val innerTube = InnerTube(httpClient)
+
+    val settings = AppSettings(context)
+
+    /** Latest resolved stream per video; fed by the data source, read by playback and diagnostics. */
+    val resolvedStreams = ResolvedStreams()
 }
 
 class PlakApp : Application(), SingletonImageLoader.Factory {
@@ -25,7 +33,7 @@ class PlakApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer()
+        container = AppContainer(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

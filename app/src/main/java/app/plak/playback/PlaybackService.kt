@@ -22,13 +22,16 @@ import com.google.common.util.concurrent.ListenableFuture
 /** Owns the player and the media session; Media3 provides the media notification. */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var loudness: LoudnessController? = null
 
     override fun onCreate() {
         super.onCreate()
         val container = (application as PlakApp).container
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(YouTubeDataSource.Factory(container.innerTube, container.httpClient)),
+                DefaultMediaSourceFactory(
+                    YouTubeDataSource.Factory(container.innerTube, container.httpClient, container.resolvedStreams),
+                ),
             )
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -40,6 +43,8 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        loudness = LoudnessController(player, container.resolvedStreams, container.settings.normalizeLoudness)
+            .also { it.start() }
         val openApp = PendingIntent.getActivity(
             this,
             0,
@@ -64,6 +69,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        loudness?.release()
+        loudness = null
         session?.run {
             player.release()
             release()

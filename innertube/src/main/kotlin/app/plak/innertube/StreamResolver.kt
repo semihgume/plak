@@ -107,6 +107,7 @@ class StreamResolver(
             userAgent = profile.userAgent,
             clientName = profile.clientName,
             maxRangeBytes = profile.maxRangeBytes,
+            loudnessDb = format.loudnessDb ?: response.playerConfig?.audioConfig?.relativeLoudnessDb(),
         )
     }
 

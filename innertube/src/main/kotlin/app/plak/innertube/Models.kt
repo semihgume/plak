@@ -25,4 +25,9 @@ data class AudioStream(
     val userAgent: String,
     val clientName: String,
     val maxRangeBytes: Long,
+    /**
+     * Loudness relative to YouTube's reference level in dB (positive means louder), or null
+     * when the response did not say. Taken from the chosen format, else from the whole track.
+     */
+    val loudnessDb: Double? = null,
 )
