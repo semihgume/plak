@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import app.plak.diagnostics.AppLog
 import app.plak.innertube.InnerTube
+import app.plak.library.LibraryBackup
+import app.plak.library.LibraryRepository
+import app.plak.library.PlakDatabase
 import app.plak.playback.ResolvedStreams
 import app.plak.settings.AppSettings
 import coil3.ImageLoader
@@ -26,6 +29,13 @@ class AppContainer(context: Context) {
 
     /** Latest resolved stream per video; fed by the data source, read by playback and diagnostics. */
     val resolvedStreams = ResolvedStreams()
+
+    /** Local library database (`plak.db`); opened on first use. Other code goes through [library]. */
+    internal val database: PlakDatabase by lazy { PlakDatabase.create(context) }
+
+    val library: LibraryRepository by lazy { LibraryRepository(database) }
+
+    val libraryBackup: LibraryBackup by lazy { LibraryBackup(database) }
 }
 
 class PlakApp : Application(), SingletonImageLoader.Factory {

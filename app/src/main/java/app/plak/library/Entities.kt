@@ -1,0 +1,128 @@
+package app.plak.library
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import app.plak.innertube.Song
+
+// Schema version 1. Any change to these classes needs a new database version and a migration;
+// see PlakDatabase. Foreign keys to `songs` use the default NO ACTION, so a song row can only be
+// deleted once nothing references it.
+
+/** Metadata cache for every song the library references. */
+@Entity(tableName = "songs")
+internal data class SongEntity(
+    @PrimaryKey val videoId: String,
+    val title: String,
+    val artists: String,
+    val album: String?,
+    val durationText: String?,
+    val thumbnailUrl: String?,
+    /** Epoch ms of the last metadata write. */
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "favorites",
+    foreignKeys = [ForeignKey(entity = SongEntity::class, parentColumns = ["videoId"], childColumns = ["videoId"])],
+    indices = [Index("likedAt")],
+)
+internal data class FavoriteEntity(
+    @PrimaryKey val videoId: String,
+    val likedAt: Long,
+)
+
+@Entity(tableName = "playlists", indices = [Index("updatedAt")])
+internal data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+/**
+ * One slot in a playlist. The same song may occupy several slots. [position] is dense 0..n-1 per
+ * playlist; it is deliberately not a unique index because shifting positions with a single UPDATE
+ * passes through transient duplicates.
+ */
+@Entity(
+    tableName = "playlist_songs",
+    foreignKeys = [
+        ForeignKey(
+            entity = PlaylistEntity::class, parentColumns = ["id"], childColumns = ["playlistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(entity = SongEntity::class, parentColumns = ["videoId"], childColumns = ["videoId"]),
+    ],
+    indices = [Index("playlistId", "position"), Index("videoId")],
+)
+internal data class PlaylistSongEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val playlistId: Long,
+    val videoId: String,
+    val position: Int,
+    val addedAt: Long,
+)
+
+/** One row per play. */
+@Entity(
+    tableName = "history",
+    foreignKeys = [ForeignKey(entity = SongEntity::class, parentColumns = ["videoId"], childColumns = ["videoId"])],
+    indices = [Index("videoId", "playedAt"), Index("playedAt")],
+)
+internal data class HistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val videoId: String,
+    val playedAt: Long,
+)
+
+/** A playlist slot joined with its song, as read back for [PlaylistWithSongs]. */
+internal data class PlaylistEntryRow(
+    @ColumnInfo(name = "entryId") val entryId: Long,
+    val position: Int,
+    val addedAt: Long,
+    val videoId: String,
+    val title: String,
+    val artists: String,
+    val album: String?,
+    val durationText: String?,
+    val thumbnailUrl: String?,
+)
+
+internal data class PlaylistCountRow(
+    val id: Long,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val songCount: Int,
+)
+
+internal data class PlaylistThumbnailRow(val playlistId: Long, val thumbnailUrl: String)
+
+internal fun Song.toEntity(updatedAt: Long) = SongEntity(
+    videoId = videoId,
+    title = title,
+    artists = artists,
+    album = album,
+    durationText = durationText,
+    thumbnailUrl = thumbnailUrl,
+    updatedAt = updatedAt,
+)
+
+internal fun SongEntity.toSong() = Song(
+    videoId = videoId,
+    title = title,
+    artists = artists,
+    album = album,
+    durationText = durationText,
+    thumbnailUrl = thumbnailUrl,
+)
+
+internal fun PlaylistEntryRow.toEntry() = PlaylistEntry(
+    entryId = entryId,
+    position = position,
+    addedAt = addedAt,
+    song = Song(videoId, title, artists, album, durationText, thumbnailUrl),
+)

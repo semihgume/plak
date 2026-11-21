@@ -3,6 +3,9 @@
 # compileSdk 37 (we compile against 36). Those are pinned to the newest release accepting 36;
 # core-ktx 1.19.x, lifecycle 2.11.x, OkHttp 5.5.x, Coil 3.6.x and Compose BOM >= 2026.08.00
 # (ui 1.12+, material3 1.5) all require compileSdk 37.
+# Room 2.8.5 (androidx.room) and KSP 2.3.14 looked up on 2026-11-21: Room 2.8.5 accepts compileSdk 34+;
+# KSP 2.3.x is no longer tied to a Kotlin version. Room 3 (androidx.room3) is a separate artifact
+# family with a different API and is deliberately not used yet. Robolectric 4.18.1 (tests only).
 [versions]
 agp = "9.5.2"
 kotlin = "2.4.21"
@@ -16,6 +19,9 @@ androidxCore = "1.18.0"
 androidxActivity = "1.13.0"
 androidxLifecycle = "2.10.0"
 junit = "4.13.2"
+room = "2.8.5"
+ksp = "2.3.14"
+robolectric = "4.18.1"
 
 [libraries]
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
@@ -24,6 +30,10 @@ kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-c
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 junit = { module = "junit:junit", version.ref = "junit" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+
+androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
@@ -47,3 +57,5 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+room = { id = "androidx.room", version.ref = "room" }

@@ -1,0 +1,192 @@
+package app.plak.library
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Single-statement queries only. Anything that needs several statements to stay consistent
+ * (positions, upserts, pruning) is composed inside a transaction by [LibraryRepository] or
+ * [LibraryBackup].
+ *
+ * minSdk 26 ships SQLite 3.18: no UPSERT (`ON CONFLICT DO UPDATE`), no window functions, no
+ * `RETURNING`. Robolectric's SQLite is newer, so tests would not catch such syntax; do not use it.
+ */
+@Dao
+internal interface LibraryDao {
+
+    // --- songs ---
+
+    @Query("SELECT * FROM songs WHERE videoId = :videoId")
+    suspend fun song(videoId: String): SongEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSong(song: SongEntity)
+
+    @Update
+    suspend fun updateSong(song: SongEntity)
+
+    @Query(
+        """DELETE FROM songs WHERE videoId NOT IN (SELECT videoId FROM favorites)
+           AND videoId NOT IN (SELECT videoId FROM playlist_songs)
+           AND videoId NOT IN (SELECT videoId FROM history)""",
+    )
+    suspend fun deleteUnreferencedSongs(): Int
+
+    // --- favorites ---
+
+    @Query(
+        """SELECT s.* FROM favorites f JOIN songs s ON s.videoId = f.videoId
+           ORDER BY f.likedAt DESC, f.rowid DESC""",
+    )
+    fun observeFavorites(): Flow<List<SongEntity>>
+
+    @Query(
+        """SELECT s.* FROM favorites f JOIN songs s ON s.videoId = f.videoId
+           ORDER BY f.likedAt DESC, f.rowid DESC""",
+    )
+    suspend fun favorites(): List<SongEntity>
+
+    @Query("SELECT videoId FROM favorites")
+    fun observeFavoriteIds(): Flow<List<String>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM favorites WHERE videoId = :videoId)")
+    fun observeIsFavorite(videoId: String): Flow<Boolean>
+
+    @Query("SELECT * FROM favorites WHERE videoId = :videoId")
+    suspend fun favorite(videoId: String): FavoriteEntity?
+
+    /** Keeps the original `likedAt` when the song is already a favorite. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFavorite(favorite: FavoriteEntity): Long
+
+    @Query("UPDATE favorites SET likedAt = :likedAt WHERE videoId = :videoId")
+    suspend fun setLikedAt(videoId: String, likedAt: Long): Int
+
+    @Query("DELETE FROM favorites WHERE videoId = :videoId")
+    suspend fun deleteFavorite(videoId: String): Int
+
+    // --- playlists ---
+
+    @Insert
+    suspend fun insertPlaylist(playlist: PlaylistEntity): Long
+
+    @Query("SELECT * FROM playlists WHERE id = :id")
+    suspend fun playlistRow(id: Long): PlaylistEntity?
+
+    @Query("UPDATE playlists SET name = :name, updatedAt = :now WHERE id = :id")
+    suspend fun renamePlaylist(id: Long, name: String, now: Long): Int
+
+    @Query("UPDATE playlists SET updatedAt = :now WHERE id = :id")
+    suspend fun touchPlaylist(id: Long, now: Long): Int
+
+    @Query("DELETE FROM playlists WHERE id = :id")
+    suspend fun deletePlaylist(id: Long): Int
+
+    @Query(
+        """SELECT p.id, p.name, p.createdAt, p.updatedAt,
+           (SELECT COUNT(*) FROM playlist_songs ps WHERE ps.playlistId = p.id) AS songCount
+           FROM playlists p ORDER BY p.updatedAt DESC, p.id DESC""",
+    )
+    suspend fun playlistCounts(): List<PlaylistCountRow>
+
+    @Query(
+        """SELECT ps.playlistId, s.thumbnailUrl FROM playlist_songs ps
+           JOIN songs s ON s.videoId = ps.videoId
+           WHERE s.thumbnailUrl IS NOT NULL ORDER BY ps.playlistId, ps.position, ps.id""",
+    )
+    suspend fun playlistThumbnails(): List<PlaylistThumbnailRow>
+
+    @Query(
+        """SELECT ps.id AS entryId, ps.position, ps.addedAt, s.videoId, s.title, s.artists, s.album,
+           s.durationText, s.thumbnailUrl
+           FROM playlist_songs ps JOIN songs s ON s.videoId = ps.videoId
+           WHERE ps.playlistId = :playlistId ORDER BY ps.position, ps.id""",
+    )
+    suspend fun playlistEntries(playlistId: Long): List<PlaylistEntryRow>
+
+    @Query("SELECT COUNT(*) FROM playlist_songs WHERE playlistId = :playlistId")
+    suspend fun entryCount(playlistId: Long): Int
+
+    @Query("SELECT * FROM playlist_songs WHERE id = :entryId")
+    suspend fun entry(entryId: Long): PlaylistSongEntity?
+
+    @Query("SELECT * FROM playlist_songs WHERE playlistId = :playlistId AND position = :position ORDER BY id LIMIT 1")
+    suspend fun entryAt(playlistId: Long, position: Int): PlaylistSongEntity?
+
+    @Insert
+    suspend fun insertEntries(entries: List<PlaylistSongEntity>)
+
+    @Query("DELETE FROM playlist_songs WHERE id = :entryId")
+    suspend fun deleteEntry(entryId: Long): Int
+
+    /** Adds [delta] to every position in [from]..[to] (inclusive) of one playlist. */
+    @Query(
+        """UPDATE playlist_songs SET position = position + :delta
+           WHERE playlistId = :playlistId AND position >= :from AND position <= :to""",
+    )
+    suspend fun shiftPositions(playlistId: Long, from: Int, to: Int, delta: Int): Int
+
+    @Query("UPDATE playlist_songs SET position = :position WHERE id = :entryId")
+    suspend fun setPosition(entryId: Long, position: Int): Int
+
+    // --- history ---
+
+    @Insert
+    suspend fun insertHistory(row: HistoryEntity): Long
+
+    @Query("SELECT COUNT(*) FROM history")
+    suspend fun historyCount(): Int
+
+    /** Keeps the newest [keep] rows by `playedAt` (ties broken by insertion order). */
+    @Query(
+        """DELETE FROM history WHERE id NOT IN
+           (SELECT id FROM history ORDER BY playedAt DESC, id DESC LIMIT :keep)""",
+    )
+    suspend fun pruneHistory(keep: Int): Int
+
+    @Query("DELETE FROM history")
+    suspend fun clearHistory(): Int
+
+    @Query("SELECT id FROM history")
+    suspend fun historyIds(): List<Long>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM history WHERE videoId = :videoId AND playedAt = :playedAt)")
+    suspend fun historyExists(videoId: String, playedAt: Long): Boolean
+
+    @Query(
+        """SELECT s.* FROM songs s JOIN
+           (SELECT videoId, MAX(playedAt) AS lastPlayed, MAX(id) AS lastId FROM history GROUP BY videoId) h
+           ON h.videoId = s.videoId
+           ORDER BY h.lastPlayed DESC, h.lastId DESC LIMIT :limit""",
+    )
+    fun observeRecentlyPlayed(limit: Int): Flow<List<SongEntity>>
+
+    @Query(
+        """SELECT s.* FROM songs s JOIN
+           (SELECT videoId, MAX(playedAt) AS lastPlayed, MAX(id) AS lastId FROM history GROUP BY videoId) h
+           ON h.videoId = s.videoId
+           ORDER BY h.lastPlayed DESC, h.lastId DESC LIMIT :limit""",
+    )
+    suspend fun recentlyPlayed(limit: Int): List<SongEntity>
+
+    // --- backup ---
+
+    @Query("SELECT * FROM songs ORDER BY videoId")
+    suspend fun allSongs(): List<SongEntity>
+
+    @Query("SELECT * FROM favorites ORDER BY likedAt, rowid")
+    suspend fun allFavorites(): List<FavoriteEntity>
+
+    @Query("SELECT * FROM playlists ORDER BY id")
+    suspend fun allPlaylists(): List<PlaylistEntity>
+
+    @Query("SELECT * FROM playlist_songs ORDER BY playlistId, position, id")
+    suspend fun allEntries(): List<PlaylistSongEntity>
+
+    @Query("SELECT * FROM history ORDER BY playedAt, id")
+    suspend fun allHistory(): List<HistoryEntity>
+}

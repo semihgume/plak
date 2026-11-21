@@ -1,0 +1,226 @@
+package app.plak.library
+
+import androidx.room.withTransaction
+import app.plak.innertube.Song
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+/**
+ * The local library: favorites, playlists and play history. The only entry point other code uses.
+ *
+ * Reads come as [Flow]s that emit the current value and again after every write that changes it,
+ * plus one-shot `get…` variants for callers that answer single requests (Android Auto browsing).
+ * Writes are `suspend` and main-safe; each runs in one transaction.
+ *
+ * Every song passed in is upserted into the song cache. Songs are never deleted implicitly; see
+ * [deleteUnreferencedSongs].
+ */
+class LibraryRepository internal constructor(
+    private val database: PlakDatabase,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val historyLimit: Int = HISTORY_LIMIT,
+) {
+    private val dao = database.libraryDao()
+
+    // --- favorites ---
+
+    /** Favorite songs, most recently liked first. */
+    fun favorites(): Flow<List<Song>> =
+        dao.observeFavorites().map { rows -> rows.map { it.toSong() } }.distinctUntilChanged()
+
+    suspend fun getFavorites(): List<Song> = dao.favorites().map { it.toSong() }
+
+    fun isFavorite(videoId: String): Flow<Boolean> = dao.observeIsFavorite(videoId).distinctUntilChanged()
+
+    fun favoriteIds(): Flow<Set<String>> = dao.observeFavoriteIds().map { it.toSet() }.distinctUntilChanged()
+
+    /** Likes or unlikes [song]. Liking an already liked song keeps its original like time. */
+    suspend fun setFavorite(song: Song, liked: Boolean) {
+        database.withTransaction {
+            if (liked) {
+                val now = clock()
+                dao.putSong(song.toEntity(now), onlyIfNewer = false)
+                dao.insertFavorite(FavoriteEntity(song.videoId, now))
+            } else {
+                dao.deleteFavorite(song.videoId)
+            }
+        }
+    }
+
+    /** Flips the like state of [song] and returns the new state (true = liked). */
+    suspend fun toggleFavorite(song: Song): Boolean = database.withTransaction {
+        val liked = dao.favorite(song.videoId) == null
+        setFavorite(song, liked)
+        liked
+    }
+
+    // --- playlists ---
+
+    /** All playlists, most recently updated first. */
+    fun playlists(): Flow<List<PlaylistSummary>> =
+        database.invalidationTracker.createFlow(*PLAYLIST_TABLES)
+            .map { getPlaylists() }
+            .distinctUntilChanged()
+
+    suspend fun getPlaylists(): List<PlaylistSummary> = database.withTransaction {
+        val thumbnails = dao.playlistThumbnails().groupBy({ it.playlistId }, { it.thumbnailUrl })
+        dao.playlistCounts().map { row ->
+            PlaylistSummary(
+                id = row.id,
+                name = row.name,
+                songCount = row.songCount,
+                thumbnailUrls = thumbnails[row.id].orEmpty().distinct().take(COVER_THUMBNAILS),
+                createdAt = row.createdAt,
+                updatedAt = row.updatedAt,
+            )
+        }
+    }
+
+    /** One playlist with its entries in order, or null once it does not exist. */
+    fun playlist(id: Long): Flow<PlaylistWithSongs?> =
+        database.invalidationTracker.createFlow(*PLAYLIST_TABLES)
+            .map { getPlaylist(id) }
+            .distinctUntilChanged()
+
+    suspend fun getPlaylist(id: Long): PlaylistWithSongs? = database.withTransaction {
+        val playlist = dao.playlistRow(id) ?: return@withTransaction null
+        PlaylistWithSongs(
+            id = playlist.id,
+            name = playlist.name,
+            createdAt = playlist.createdAt,
+            updatedAt = playlist.updatedAt,
+            entries = dao.playlistEntries(id).map { it.toEntry() },
+        )
+    }
+
+    /**
+     * Creates an empty playlist and returns its id. The name is trimmed; duplicates are allowed.
+     * @throws IllegalArgumentException if the name is blank.
+     */
+    suspend fun createPlaylist(name: String): Long {
+        val cleanName = validName(name)
+        val now = clock()
+        return dao.insertPlaylist(PlaylistEntity(name = cleanName, createdAt = now, updatedAt = now))
+    }
+
+    /**
+     * @throws IllegalArgumentException if the name is blank.
+     * @throws PlaylistNotFoundException if there is no such playlist.
+     */
+    suspend fun renamePlaylist(id: Long, name: String) {
+        val cleanName = validName(name)
+        if (dao.renamePlaylist(id, cleanName, clock()) == 0) throw PlaylistNotFoundException(id)
+    }
+
+    /** Deletes the playlist and its entries. Returns false if it did not exist. */
+    suspend fun deletePlaylist(id: Long): Boolean = dao.deletePlaylist(id) > 0
+
+    /**
+     * Appends [songs] in order to the end of the playlist. A song already in the playlist is added
+     * again as a new entry.
+     * @throws PlaylistNotFoundException if there is no such playlist.
+     */
+    suspend fun addToPlaylist(playlistId: Long, songs: List<Song>) {
+        database.withTransaction {
+            if (dao.playlistRow(playlistId) == null) throw PlaylistNotFoundException(playlistId)
+            if (songs.isEmpty()) return@withTransaction
+            val now = clock()
+            songs.distinctBy { it.videoId }.forEach { dao.putSong(it.toEntity(now), onlyIfNewer = false) }
+            val start = dao.entryCount(playlistId)
+            dao.insertEntries(
+                songs.mapIndexed { i, song ->
+                    PlaylistSongEntity(playlistId = playlistId, videoId = song.videoId, position = start + i, addedAt = now)
+                },
+            )
+            dao.touchPlaylist(playlistId, now)
+        }
+    }
+
+    /**
+     * Removes one entry (see [PlaylistEntry.entryId]) and closes the gap. Returns false if the
+     * entry did not exist.
+     */
+    suspend fun removeFromPlaylist(entryId: Long): Boolean = database.withTransaction {
+        val entry = dao.entry(entryId) ?: return@withTransaction false
+        dao.deleteEntry(entryId)
+        dao.shiftPositions(entry.playlistId, from = entry.position + 1, to = Int.MAX_VALUE, delta = -1)
+        dao.touchPlaylist(entry.playlistId, clock())
+        true
+    }
+
+    /**
+     * Moves the entry at [fromPosition] to [toPosition]; the entries in between shift by one.
+     * @throws PlaylistNotFoundException if there is no such playlist.
+     * @throws IndexOutOfBoundsException if either position is outside 0 until song count.
+     */
+    suspend fun moveInPlaylist(playlistId: Long, fromPosition: Int, toPosition: Int) {
+        database.withTransaction {
+            if (dao.playlistRow(playlistId) == null) throw PlaylistNotFoundException(playlistId)
+            val count = dao.entryCount(playlistId)
+            if (fromPosition !in 0 until count || toPosition !in 0 until count) {
+                throw IndexOutOfBoundsException("Move $fromPosition -> $toPosition in a playlist of $count songs")
+            }
+            if (fromPosition == toPosition) return@withTransaction
+            val moving = dao.entryAt(playlistId, fromPosition)
+                ?: error("Playlist $playlistId has no entry at position $fromPosition")
+            if (fromPosition < toPosition) {
+                dao.shiftPositions(playlistId, from = fromPosition + 1, to = toPosition, delta = -1)
+            } else {
+                dao.shiftPositions(playlistId, from = toPosition, to = fromPosition - 1, delta = 1)
+            }
+            dao.setPosition(moving.id, toPosition)
+            dao.touchPlaylist(playlistId, clock())
+        }
+    }
+
+    // --- history ---
+
+    /** Distinct songs, most recently played first. */
+    fun recentlyPlayed(limit: Int): Flow<List<Song>> {
+        require(limit > 0) { "limit must be positive, was $limit" }
+        return dao.observeRecentlyPlayed(limit).map { rows -> rows.map { it.toSong() } }.distinctUntilChanged()
+    }
+
+    suspend fun getRecentlyPlayed(limit: Int): List<Song> {
+        require(limit > 0) { "limit must be positive, was $limit" }
+        return dao.recentlyPlayed(limit).map { it.toSong() }
+    }
+
+    /** Records one play. History keeps the newest [HISTORY_LIMIT] plays. */
+    suspend fun recordPlay(song: Song, playedAt: Long = clock()) {
+        database.withTransaction {
+            dao.putSong(song.toEntity(clock()), onlyIfNewer = false)
+            dao.insertHistory(HistoryEntity(videoId = song.videoId, playedAt = playedAt))
+            if (dao.historyCount() > historyLimit) dao.pruneHistory(historyLimit)
+        }
+    }
+
+    suspend fun clearHistory() {
+        dao.clearHistory()
+    }
+
+    // --- maintenance ---
+
+    /**
+     * Deletes cached songs that no favorite, playlist entry or history row refers to. Never called
+     * implicitly. Returns the number of songs deleted.
+     */
+    suspend fun deleteUnreferencedSongs(): Int = dao.deleteUnreferencedSongs()
+
+    companion object {
+        /** History is pruned to this many newest plays. */
+        const val HISTORY_LIMIT = 5000
+
+        /** Thumbnails in [PlaylistSummary.thumbnailUrls]. */
+        const val COVER_THUMBNAILS = 4
+
+        private val PLAYLIST_TABLES = arrayOf("playlists", "playlist_songs", "songs")
+
+        internal fun validName(name: String): String {
+            val trimmed = name.trim()
+            require(trimmed.isNotEmpty()) { "Playlist name must not be blank" }
+            return trimmed
+        }
+    }
+}
