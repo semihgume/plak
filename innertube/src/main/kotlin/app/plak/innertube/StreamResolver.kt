@@ -23,6 +23,7 @@ class StreamResolver(
     private val profiles: List<ClientProfile> = ClientProfile.PLAYBACK,
     private val clock: () -> Long = System::currentTimeMillis,
     workContext: CoroutineContext = Dispatchers.IO,
+    private val events: EventSink = EventSink.NONE,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + workContext)
     private val lock = Any()
@@ -30,11 +31,13 @@ class StreamResolver(
     private val inFlight = HashMap<Pair<String, Set<String>>, Deferred<AudioStream>>()
 
     suspend fun resolve(videoId: String, exclude: Set<String> = emptySet()): AudioStream {
+        var hit: AudioStream? = null
         val pending = synchronized(lock) {
-            cache[videoId]?.let { hit ->
-                if (!isFresh(hit)) cache.remove(videoId)
-                else if (hit.clientName !in exclude) return hit
+            cache[videoId]?.let { cached ->
+                if (!isFresh(cached)) cache.remove(videoId)
+                else if (cached.clientName !in exclude) hit = cached
             }
+            if (hit != null) return@synchronized null
             val key = videoId to exclude
             inFlight[key] ?: scope.async(start = CoroutineStart.LAZY) { resolveNow(videoId, exclude) }
                 .also { job ->
@@ -45,11 +48,20 @@ class StreamResolver(
                     job.start()
                 }
         }
-        return pending.await()
+        hit?.let {
+            events.log(
+                LogLevel.DEBUG, TAG,
+                "$videoId: cache hit (${it.clientName}, itag ${it.itag}, expires in " +
+                    "${(it.expiresAtEpochMs - clock()) / 60_000} min)",
+            )
+            return it
+        }
+        return pending!!.await()
     }
 
     fun invalidate(videoId: String) {
-        synchronized(lock) { cache.remove(videoId) }
+        val removed = synchronized(lock) { cache.remove(videoId) }
+        events.log(LogLevel.INFO, TAG, "$videoId: invalidated" + if (removed == null) " (was not cached)" else "")
     }
 
     private fun isFresh(stream: AudioStream): Boolean =
@@ -60,13 +72,16 @@ class StreamResolver(
         val failures = mutableListOf<Exception>()
         for (profile in profiles) {
             if (profile.clientName in exclude) continue
+            val started = System.nanoTime()
             try {
                 val stream = tryProfile(videoId, profile)
                 synchronized(lock) { cache[videoId] = stream }
+                events.log(LogLevel.INFO, TAG, describeSuccess(profile, stream, elapsedMs(started)))
                 return stream
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                events.log(LogLevel.WARN, TAG, describeFailure(videoId, profile, e, elapsedMs(started)))
                 attempts += NoStreamException.Attempt(profile.clientName, e.message ?: e.javaClass.simpleName)
                 failures += e
             }
@@ -79,6 +94,7 @@ class StreamResolver(
             else -> NoStreamException(attempts)
         }
         failures.filter { it !== error }.forEach(error::addSuppressed)
+        events.log(LogLevel.ERROR, TAG, "$videoId: no stream (${attempts.size} attempts): ${describe(error)}")
         throw error
     }
 
@@ -111,10 +127,25 @@ class StreamResolver(
         )
     }
 
+    private fun describeSuccess(profile: ClientProfile, stream: AudioStream, ms: Long): String =
+        "${stream.videoId}: ${profile.clientName} ${profile.clientVersion} OK, itag ${stream.itag} " +
+            "${stream.mimeType}, ${stream.bitrate / 1000} kbps, ${stream.contentLength} bytes, " +
+            "verified, host ${Redaction.host(stream.url)}, $ms ms"
+
+    private fun describeFailure(videoId: String, profile: ClientProfile, e: Exception, ms: Long): String {
+        val what = when (e) {
+            is UnplayableException -> "playability ${e.status}" + (e.reason?.let { " (${Redaction.scrub(it)})" } ?: "")
+            else -> describe(e)
+        }
+        return "$videoId: ${profile.clientName} ${profile.clientVersion} failed after $ms ms: $what"
+    }
+
     /** A per-profile failure that fits none of the public categories; only ends up in attempts. */
     private class ProfileFailure(message: String) : Exception(message)
 
     companion object {
+        private const val TAG = "resolver"
+
         /** Cache entries are dropped this long before the URL actually expires. */
         const val EXPIRY_MARGIN_MS = 60_000L
 

@@ -2,6 +2,7 @@ package app.plak
 
 import android.app.Application
 import android.content.Context
+import app.plak.diagnostics.AppLog
 import app.plak.innertube.InnerTube
 import app.plak.playback.ResolvedStreams
 import app.plak.settings.AppSettings
@@ -19,7 +20,7 @@ class AppContainer(context: Context) {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    val innerTube = InnerTube(httpClient)
+    val innerTube = InnerTube(httpClient, events = AppLog)
 
     val settings = AppSettings(context)
 
@@ -33,6 +34,7 @@ class PlakApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(this)
         container = AppContainer(this)
     }
 

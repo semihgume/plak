@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import app.plak.PlakApp
+import app.plak.diagnostics.AppLog
 import app.plak.ui.MainActivity
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -43,6 +44,8 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        player.addListener(PlaybackEventLogger())
+        AppLog.i("service", "created")
         loudness = LoudnessController(player, container.resolvedStreams, container.settings.normalizeLoudness)
             .also { it.start() }
         val openApp = PendingIntent.getActivity(
@@ -61,6 +64,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player
+        AppLog.i("service", "task removed (playWhenReady=${player?.playWhenReady}, items=${player?.mediaItemCount})")
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0 ||
             player.playbackState == Player.STATE_ENDED
         ) {
@@ -69,6 +73,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        AppLog.i("service", "destroyed")
         loudness?.release()
         loudness = null
         session?.run {

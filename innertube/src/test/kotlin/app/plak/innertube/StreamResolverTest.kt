@@ -290,6 +290,35 @@ class StreamResolverTest {
         assertEquals("VISIONOS", resolver.resolve("vid").clientName)
     }
 
+    // --- events -------------------------------------------------------------------------
+
+    @Test
+    fun `events describe each attempt, cache hits and invalidation without the url`() = runTest {
+        val lines = mutableListOf<String>()
+        val events = EventSink { level, tag, message -> lines += "${level.letter} $tag $message" }
+        val player = FakePlayer(
+            mapOf(
+                "VISIONOS" to { unplayable("Sign in") },
+                "ANDROID_VR" to { ok(format(251, opus, 136_000, url = "https://rr1---sn-x.googlevideo.com/videoplayback?ip=198.51.100.4")) },
+            ),
+        )
+        val resolver = StreamResolver(
+            player, acceptAll, profiles = listOf(ClientProfile.VISIONOS, ClientProfile.ANDROID_VR),
+            clock = { 0L }, workContext = Dispatchers.Unconfined, events = events,
+        )
+        resolver.resolve("vid")
+        resolver.resolve("vid")
+        resolver.invalidate("vid")
+        assertEquals(4, lines.size)
+        assertTrue(lines[0], lines[0].startsWith("W resolver vid: VISIONOS 1.02 failed after"))
+        assertTrue(lines[0], lines[0].endsWith("playability UNPLAYABLE (Sign in)"))
+        assertTrue(lines[1], lines[1].startsWith("I resolver vid: ANDROID_VR 1.65.10 OK, itag 251"))
+        assertTrue(lines[1], lines[1].contains("host *.googlevideo.com"))
+        assertTrue(lines[2], lines[2].startsWith("D resolver vid: cache hit (ANDROID_VR, itag 251"))
+        assertEquals("I resolver vid: invalidated", lines[3])
+        assertTrue(lines.none { "videoplayback" in it || "198.51.100.4" in it })
+    }
+
     @Test
     fun `concurrent calls share one player request`() = runBlocking {
         val player = FakePlayer(mapOf("VISIONOS" to { ok(format(251, opus, 1)) }))

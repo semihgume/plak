@@ -14,10 +14,12 @@ import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
+import app.plak.diagnostics.AppLog
 import app.plak.innertube.AudioStream
 import app.plak.innertube.InnerTube
 import app.plak.innertube.InnerTubeException
 import app.plak.innertube.NetworkException
+import app.plak.innertube.Redaction
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -68,6 +70,7 @@ class YouTubeDataSource(
         transferInitializing(dataSpec)
         val resolved = resolve(id, emptySet(), dataSpec)
         stream = resolved
+        AppLog.d(TAG, "open $id at byte ${dataSpec.position} (${resolved.clientName} itag ${resolved.itag}, ${resolved.contentLength} bytes)")
         if (dataSpec.position > resolved.contentLength) {
             throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
         }
@@ -128,9 +131,11 @@ class YouTubeDataSource(
         if (resp.code == 403 || resp.code == 410) {
             val rejected = resp.code
             resp.close()
+            AppLog.w(TAG, "CDN answered HTTP $rejected at byte $position (${current.clientName}, host ${Redaction.host(current.url)})")
             if (reResolved) throw rejectedError(rejected, current, spec, afterReResolve = true)
             reResolved = true
             val id = videoId!!
+            AppLog.i(TAG, "re-resolving $id")
             innerTube.invalidate(id)
             // The usual cause is an expired URL, so the same client may answer again with a
             // fresh one; the resolver moves on to other clients by itself if it cannot.
@@ -150,6 +155,7 @@ class YouTubeDataSource(
             if (resp.code == 403 || resp.code == 410) {
                 val code = resp.code
                 resp.close()
+                AppLog.e(TAG, "CDN answered HTTP $code at byte $position again after re-resolving (host ${Redaction.host(current.url)})")
                 throw rejectedError(code, current, spec, afterReResolve = true)
             }
         }
@@ -158,6 +164,7 @@ class YouTubeDataSource(
             val headers = resp.headers.toMultimap()
             val message = resp.message
             resp.close()
+            AppLog.e(TAG, "CDN answered HTTP $code instead of 206 at byte $position (host ${Redaction.host(current.url)})")
             throw HttpDataSourceException(
                 "CDN answered HTTP $code instead of 206 for ${current.clientName} at byte $position",
                 InvalidResponseCodeException(code, message, null, headers, spec, ByteArray(0)),
@@ -225,6 +232,7 @@ class YouTubeDataSource(
     }
 
     companion object {
+        private const val TAG = "source"
         const val SCHEME = "plak"
         private const val HOST = "song"
         private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
