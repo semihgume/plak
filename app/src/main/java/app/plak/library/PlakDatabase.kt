@@ -27,6 +27,8 @@ import androidx.room.RoomDatabase
 internal abstract class PlakDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
 
+    abstract fun statsDao(): StatsDao
+
     companion object {
         const val FILE_NAME = "plak.db"
 

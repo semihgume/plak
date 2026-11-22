@@ -342,4 +342,21 @@
     <string name="search_in_list_hint">Title, artist or album</string>
     <string name="close_search">Close search</string>
     <string name="list_no_matches">No songs match “%1$s”.</string>
+
+    <!-- Listening statistics -->
+    <string name="stats">Statistics</string>
+    <string name="stats_period_week">7 days</string>
+    <string name="stats_period_month">30 days</string>
+    <string name="stats_period_all">All time</string>
+    <plurals name="stats_plays">
+        <item quantity="one">%d play</item>
+        <item quantity="other">%d plays</item>
+    </plurals>
+    <string name="stats_time_minutes">about %d min</string>
+    <string name="stats_time_hours_minutes">about %1$d h %2$d min</string>
+    <string name="stats_summary">%1$s • %2$s of listening</string>
+    <string name="stats_top_songs">Top songs</string>
+    <string name="stats_top_artists">Top artists</string>
+    <string name="stats_top_albums">Top albums</string>
+    <string name="stats_empty">No plays in this period yet. Songs you listen to for 30 seconds are counted here.</string>
 </resources>

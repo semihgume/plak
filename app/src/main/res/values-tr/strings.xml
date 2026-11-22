@@ -340,4 +340,21 @@
     <string name="search_in_list_hint">Şarkı, sanatçı veya albüm</string>
     <string name="close_search">Aramayı kapat</string>
     <string name="list_no_matches">“%1$s” ile eşleşen şarkı yok.</string>
+
+    <!-- Dinleme istatistikleri -->
+    <string name="stats">İstatistikler</string>
+    <string name="stats_period_week">7 gün</string>
+    <string name="stats_period_month">30 gün</string>
+    <string name="stats_period_all">Tüm zamanlar</string>
+    <plurals name="stats_plays">
+        <item quantity="one">%d dinleme</item>
+        <item quantity="other">%d dinleme</item>
+    </plurals>
+    <string name="stats_time_minutes">yaklaşık %d dk</string>
+    <string name="stats_time_hours_minutes">yaklaşık %1$d sa %2$d dk</string>
+    <string name="stats_summary">%1$s • %2$s dinleme süresi</string>
+    <string name="stats_top_songs">En çok dinlenen şarkılar</string>
+    <string name="stats_top_artists">En çok dinlenen sanatçılar</string>
+    <string name="stats_top_albums">En çok dinlenen albümler</string>
+    <string name="stats_empty">Bu dönemde henüz dinleme yok. 30 saniye dinlediğin şarkılar burada sayılır.</string>
 </resources>

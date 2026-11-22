@@ -372,6 +372,20 @@ fun AppRoot(
                                 },
                                 onCreatePlaylist = library::createPlaylist,
                                 onOpenSettings = dropUnlessResumed { navController.navigate(SettingsRoute) },
+                                onOpenStats = dropUnlessResumed { navController.navigate(StatsRoute) },
+                            )
+                        }
+                        composable<StatsRoute> { entry ->
+                            val statsVm: StatsViewModel = viewModel(factory = StatsViewModel.Factory)
+                            val statsState by statsVm.state.collectAsStateWithLifecycle()
+                            StatsScreen(
+                                state = statsState,
+                                favoriteIds = favoriteIds,
+                                onSelectPeriod = statsVm::select,
+                                onBack = dropUnlessResumed { navController.popBackStack() },
+                                onPlay = playList,
+                                onOpenArtist = { id -> navController.openFrom(entry, ArtistRoute(id)) },
+                                onOpenAlbum = { id -> navController.openFrom(entry, AlbumRoute(id)) },
                             )
                         }
                         composable<LikedSongsRoute> {

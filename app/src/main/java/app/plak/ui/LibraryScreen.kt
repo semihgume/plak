@@ -68,6 +68,7 @@ fun LibraryScreen(
     onOpenPlaylist: (Long) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenStats: () -> Unit,
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     if (creating) {
@@ -118,6 +119,13 @@ fun LibraryScreen(
                     subtitle = downloadCount?.let { pluralStringResource(R.plurals.song_count, it, it) },
                     onClick = onOpenDownloads,
                 ) { IconTile(R.drawable.ic_download) }
+            }
+            item(key = "stats") {
+                LibraryRow(
+                    title = stringResource(R.string.stats),
+                    subtitle = null,
+                    onClick = onOpenStats,
+                ) { IconTile(R.drawable.ic_stats) }
             }
             item(key = "playlists-header") {
                 Column {

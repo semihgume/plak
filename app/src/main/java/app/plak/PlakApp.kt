@@ -15,6 +15,7 @@ import app.plak.downloads.Downloads
 import app.plak.innertube.InnerTube
 import app.plak.library.LibraryBackup
 import app.plak.library.LibraryRepository
+import app.plak.library.ListeningStats
 import app.plak.library.PlakDatabase
 import app.plak.playback.ResolvedStreams
 import app.plak.playback.SongPlayedListener
@@ -102,6 +103,8 @@ class AppContainer(context: Context) {
     internal val database: PlakDatabase by lazy { PlakDatabase.create(context) }
 
     val library: LibraryRepository by lazy { LibraryRepository(database) }
+
+    val listeningStats: ListeningStats by lazy { ListeningStats(database) }
 
     val libraryBackup: LibraryBackup by lazy { LibraryBackup(database) }
 

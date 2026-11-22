@@ -409,7 +409,7 @@ class LibraryRepositoryTest {
         small.recordPlay(song("old"), playedAt = 1) // older than everything kept: dropped at once
         assertEquals(listOf(400L, 500L, 600L, 700L, 800L), dao.allHistory().map { it.playedAt })
         assertEquals(listOf("s8", "s7", "s6", "s5", "s4"), small.getRecentlyPlayed(10).map { it.videoId })
-        assertEquals(5000, LibraryRepository.HISTORY_LIMIT)
+        assertEquals(50_000, LibraryRepository.HISTORY_LIMIT)
     }
 
     @Test

@@ -294,7 +294,7 @@ class LibraryRepository internal constructor(
         private val DOWNLOAD_TABLES = arrayOf("pinned_songs", "pinned_playlists", "playlist_songs", "favorites")
 
         /** History is pruned to this many newest plays. */
-        const val HISTORY_LIMIT = 5000
+        const val HISTORY_LIMIT = 50_000
 
         /** Thumbnails in [PlaylistSummary.thumbnailUrls]. */
         const val COVER_THUMBNAILS = 4
