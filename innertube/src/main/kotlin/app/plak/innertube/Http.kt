@@ -1,6 +1,8 @@
 package app.plak.innertube
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -37,8 +39,13 @@ internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont
     })
 }
 
-/** Executes [request] and returns the body as text, mapping failures to [NetworkException]. */
-internal suspend fun OkHttpClient.fetchText(request: Request): String {
+/**
+ * Executes [request] and returns the body as text, mapping failures to [NetworkException].
+ * [Call.await] resumes on the caller's dispatcher and reading the body blocks until all of it has
+ * arrived (catalog pages can be megabytes), so the whole exchange runs on [Dispatchers.IO]; a
+ * caller on the main thread is never held up by it.
+ */
+internal suspend fun OkHttpClient.fetchText(request: Request): String = withContext(Dispatchers.IO) {
     val response = try {
         newCall(request).await()
     } catch (e: IOException) {
@@ -56,7 +63,7 @@ internal suspend fun OkHttpClient.fetchText(request: Request): String {
                 httpCode = it.code,
             )
         }
-        return body
+        body
     }
 }
 

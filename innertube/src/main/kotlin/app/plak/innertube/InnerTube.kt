@@ -55,7 +55,7 @@ class InnerTube(
     suspend fun searchSongs(query: String): List<Song> {
         val started = System.nanoTime()
         return try {
-            searchApi.searchSongs(query).also {
+            parsing { searchApi.searchSongs(query) }.also {
                 events.log(
                     LogLevel.INFO, TAG_SEARCH,
                     "${it.size} songs for a ${query.length}-character query in ${elapsedMs(started)} ms",
@@ -73,7 +73,7 @@ class InnerTube(
     }
 
     // The catalog requests of [CatalogApi]. Each is logged with its kind, item count and time,
-    // never with the query, ids or tokens.
+    // never with the query, ids or tokens, and parsed off the caller's thread ([parsing]).
 
     override suspend fun search(query: String, filter: SearchFilter): SearchPage =
         catalog("search ${filter.name.lowercase()}", { "${it.items.size} items for a ${query.length}-character query" }) {
@@ -126,34 +126,31 @@ class InnerTube(
             CatalogParser.homeContinuation(catalogRequests.browseContinuation(continuation))
         }
 
-    // The discovery pages. A category page can be megabytes; reading and parsing it runs on a
-    // background thread so that a caller on the main thread is not held up.
+    // The discovery pages.
 
     override suspend fun moodsAndGenres(): MoodsPage =
         catalog("moods", { "${it.sections.size} sections, ${it.sections.sumOf { s -> s.categories.size }} categories" }) {
-            withContext(Dispatchers.IO) { CatalogParser.moodsAndGenres(catalogRequests.browse(MOODS_BROWSE_ID)) }
+            CatalogParser.moodsAndGenres(catalogRequests.browse(MOODS_BROWSE_ID))
         }
 
     override suspend fun moodCategory(params: String): ShelvesPage =
         catalog("mood category", ::describeShelves) {
-            withContext(Dispatchers.IO) {
-                CatalogParser.shelvesPage(catalogRequests.browse(CatalogItemParser.MOOD_CATEGORY_BROWSE_ID, params))
-            }
+            CatalogParser.shelvesPage(catalogRequests.browse(CatalogItemParser.MOOD_CATEGORY_BROWSE_ID, params))
         }
 
     override suspend fun charts(): ShelvesPage =
         catalog("charts", ::describeShelves) {
-            withContext(Dispatchers.IO) { CatalogParser.shelvesPage(catalogRequests.browse(CHARTS_BROWSE_ID)) }
+            CatalogParser.shelvesPage(catalogRequests.browse(CHARTS_BROWSE_ID))
         }
 
     override suspend fun newReleases(): ShelvesPage =
         catalog("new releases", ::describeShelves) {
-            withContext(Dispatchers.IO) { CatalogParser.shelvesPage(catalogRequests.browse(NEW_RELEASES_BROWSE_ID)) }
+            CatalogParser.shelvesPage(catalogRequests.browse(NEW_RELEASES_BROWSE_ID))
         }
 
     override suspend fun cardGrid(more: ShelfMore.Grid): List<CatalogItem> =
         catalog("card grid", { "${it.size} items" }) {
-            withContext(Dispatchers.IO) { CatalogParser.cardGrid(catalogRequests.browse(more.browseId, more.params)) }
+            CatalogParser.cardGrid(catalogRequests.browse(more.browseId, more.params))
         }
 
     private fun describeShelves(page: ShelvesPage) =
@@ -162,7 +159,7 @@ class InnerTube(
     private suspend fun <T> catalog(kind: String, summary: (T) -> String, block: suspend () -> T): T {
         val started = System.nanoTime()
         return try {
-            block().also { events.log(LogLevel.INFO, TAG_CATALOG, "$kind: ${summary(it)} in ${elapsedMs(started)} ms") }
+            parsing(block).also { events.log(LogLevel.INFO, TAG_CATALOG, "$kind: ${summary(it)} in ${elapsedMs(started)} ms") }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -172,10 +169,11 @@ class InnerTube(
     }
 
     /** First page of the radio of [videoId]: similar songs, with the seed song itself first. */
-    suspend fun radio(videoId: String): RadioPage = radioApi.radio(videoId)
+    suspend fun radio(videoId: String): RadioPage = parsing { radioApi.radio(videoId) }
 
     /** The page of a radio after the one that returned [continuation]. */
-    suspend fun radioContinuation(continuation: String): RadioPage = radioApi.radioContinuation(continuation)
+    suspend fun radioContinuation(continuation: String): RadioPage =
+        parsing { radioApi.radioContinuation(continuation) }
 
     /**
      * A directly fetchable audio stream for [videoId] in [quality], trying playback profiles in
@@ -200,6 +198,14 @@ class InnerTube(
         quality: AudioQuality = AudioQuality.HIGH,
         onStep: (SelfTest.Result) -> Unit = {},
     ): List<SelfTest.Result> = selfTest.run(quality, onStep)
+
+    /**
+     * Runs [block], a request and the parsing of its answer, on [Dispatchers.Default]. Responses
+     * can be megabytes and turning them into a JSON tree and then into models is CPU work, while
+     * callers are often on the main thread (view models). The blocking read of the body itself
+     * already runs on [Dispatchers.IO] ([fetchText]). Exceptions reach the caller unchanged.
+     */
+    private suspend fun <T> parsing(block: suspend () -> T): T = withContext(Dispatchers.Default) { block() }
 
     private companion object {
         const val TAG_SEARCH = "search"
