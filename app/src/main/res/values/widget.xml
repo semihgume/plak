@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widget: static colours below Android 12 (values-v31 uses the system's dynamic colours). -->
+<resources>
+    <color name="widget_background">#FFFFF8F7</color>
+    <color name="widget_text">#FF231918</color>
+    <color name="widget_text_secondary">#FF534341</color>
+    <color name="widget_accent">#FFB3261E</color>
+    <color name="widget_art_placeholder_bg">#FFF5DDDA</color>
+    <color name="widget_art_placeholder_fg">#FF775652</color>
+    <dimen name="widget_radius">16dp</dimen>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widget on Android 12+, dark theme. -->
+<resources>
+    <color name="widget_background">@android:color/system_neutral1_900</color>
+    <color name="widget_text">@android:color/system_neutral1_50</color>
+    <color name="widget_text_secondary">@android:color/system_neutral2_200</color>
+    <color name="widget_accent">@android:color/system_accent1_200</color>
+    <color name="widget_art_placeholder_bg">@android:color/system_accent1_700</color>
+    <color name="widget_art_placeholder_fg">@android:color/system_accent1_100</color>
+</resources>

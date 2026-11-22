@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's artwork when there is none: a rounded tile with an eighth note. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="@color/widget_art_placeholder_bg"
+        android:pathData="M4,0H44A4,4 0,0 1,48 4V44A4,4 0,0 1,44 48H4A4,4 0,0 1,0 44V4A4,4 0,0 1,4 0Z" />
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="@color/widget_art_placeholder_fg"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M14,17V4L19,5.5" />
+        <path
+            android:fillColor="@color/widget_art_placeholder_fg"
+            android:pathData="M10.5,17m-3.5,0a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0" />
+    </group>
+</vector>

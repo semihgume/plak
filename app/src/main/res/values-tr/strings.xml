@@ -443,4 +443,8 @@
     <string name="stats_top_artists">En çok dinlenen sanatçılar</string>
     <string name="stats_top_albums">En çok dinlenen albümler</string>
     <string name="stats_empty">Bu dönemde henüz dinleme yok. 30 saniye dinlediğin şarkılar burada sayılır.</string>
+
+    <!-- Home-screen widget -->
+    <string name="widget_description">Çalan şarkı; çalma, geçme ve beğenme düğmeleriyle.</string>
+    <string name="widget_nothing_playing">Çalan bir şey yok</string>
 </resources>

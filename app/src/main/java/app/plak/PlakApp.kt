@@ -19,6 +19,7 @@ import app.plak.library.ListeningStats
 import app.plak.library.PlakDatabase
 import app.plak.playback.EqualizerStore
 import app.plak.playback.MeteredNetwork
+import app.plak.playback.QueueStore
 import app.plak.playback.ResolvedStreams
 import app.plak.playback.SleepTimer
 import app.plak.playback.SongPlayedListener
@@ -31,6 +32,7 @@ import app.plak.sorting.CollectionSortPrefs
 import app.plak.sorting.CollectionSortStore
 import app.plak.sorting.ListSortPrefs
 import app.plak.sorting.ListSortStore
+import app.plak.widget.WidgetUpdater
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -151,6 +153,9 @@ class AppContainer(context: Context) {
 
     /** Songs kept for offline play. */
     val downloads: Downloads get() = downloadEngine
+
+    /** The home-screen widget's state and rendering; does nothing while no widget is placed. */
+    val widget = WidgetUpdater(context, library = { library }, queueFile = QueueStore.fileIn(context.filesDir))
 
     /** Set from the player screen, carried out by the playback service; in memory only. */
     val sleepTimer = SleepTimer()

@@ -17,7 +17,6 @@ import app.plak.PlakApp
 import app.plak.auto.AutoSupport
 import app.plak.diagnostics.AppLog
 import app.plak.ui.MainActivity
-import java.io.File
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -85,7 +84,7 @@ class PlaybackService : MediaLibraryService() {
         queueAutoplay.start()
         val tracking = PlayTracking(player) { container.songPlayedListener }
         tracking.start()
-        val store = QueueStore(File(filesDir, "queue/queue.json")) { message, error -> AppLog.e("queue", message, error) }
+        val store = QueueStore(QueueStore.fileIn(filesDir)) { message, error -> AppLog.e("queue", message, error) }
         val queuePersistence = QueuePersistence(player, store)
         queuePersistence.start()
         networkMonitor.start()
@@ -106,6 +105,8 @@ class PlaybackService : MediaLibraryService() {
             .setSessionActivity(openApp)
             .build()
             .also { autoSupport.attach(it) }
+        // The home-screen widget follows this player while the service runs (no-op without a widget).
+        container.widget.attachService(player, session!!.platformToken)
     }
 
     /** Every controller gets the session; [AutoSupport] decides in `onConnect` who is accepted. */
@@ -124,6 +125,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         AppLog.i("service", "destroyed")
+        (application as PlakApp).container.widget.detachService()
         persistence?.release()
         persistence = null
         autoplay?.release()

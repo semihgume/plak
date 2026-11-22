@@ -163,4 +163,9 @@ class QueueStore(
             throw IOException("could not replace ${file.name}")
         }
     }
+
+    companion object {
+        /** The playback service's queue file; the home-screen widget only reads it. */
+        fun fileIn(filesDir: File): File = File(filesDir, "queue/queue.json")
+    }
 }

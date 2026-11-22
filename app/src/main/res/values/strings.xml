@@ -445,4 +445,8 @@
     <string name="stats_top_artists">Top artists</string>
     <string name="stats_top_albums">Top albums</string>
     <string name="stats_empty">No plays in this period yet. Songs you listen to for 30 seconds are counted here.</string>
+
+    <!-- Home-screen widget -->
+    <string name="widget_description">What is playing, with play, skip and like buttons.</string>
+    <string name="widget_nothing_playing">Nothing playing</string>
 </resources>
