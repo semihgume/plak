@@ -17,7 +17,9 @@ import app.plak.library.LibraryBackup
 import app.plak.library.LibraryRepository
 import app.plak.library.ListeningStats
 import app.plak.library.PlakDatabase
+import app.plak.playback.EqualizerStore
 import app.plak.playback.ResolvedStreams
+import app.plak.playback.SleepTimer
 import app.plak.playback.SongPlayedListener
 import app.plak.playback.YouTubeDataSource
 import app.plak.playback.cache.AudioCaches
@@ -137,6 +139,12 @@ class AppContainer(context: Context) {
 
     /** Songs kept for offline play. */
     val downloads: Downloads get() = downloadEngine
+
+    /** Set from the player screen, carried out by the playback service; in memory only. */
+    val sleepTimer = SleepTimer()
+
+    /** The equalizer's saved settings and what the phone's equalizer can do. */
+    val equalizer = EqualizerStore(context)
 
     /**
      * Told by the playback service once per playthrough that a song was really played (see

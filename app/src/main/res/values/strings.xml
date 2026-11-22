@@ -110,6 +110,34 @@
     <string name="tab_search">Search</string>
     <string name="tab_library">Library</string>
     <string name="tab_explore">Explore</string>
+    <!-- Sleep timer, playback speed, skip silence and the equalizer -->
+    <string name="sleep_timer">Sleep timer</string>
+    <plurals name="sleep_timer_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="sleep_timer_end_of_song">End of this song</string>
+    <string name="sleep_timer_end_of_song_short">End of song</string>
+    <string name="sleep_timer_pauses_in">Pauses in %1$s</string>
+    <string name="sleep_timer_pauses_at_end">Pauses at the end of this song</string>
+    <string name="sleep_timer_turn_off">Turn off timer</string>
+    <string name="close">Close</string>
+    <string name="playback_speed">Playback speed</string>
+    <string name="skip_silence">Skip silence</string>
+    <string name="skip_silence_summary">Skip silent stretches in songs, such as long pauses and quiet endings.</string>
+    <string name="equalizer">Equalizer</string>
+    <string name="equalizer_on_with">On · %1$s</string>
+    <string name="equalizer_off">Off</string>
+    <string name="equalizer_checking">Checking…</string>
+    <string name="equalizer_unavailable">Not available on this device</string>
+    <string name="equalizer_use">Use the equalizer</string>
+    <string name="equalizer_use_summary">Shape the sound of every song. When off, the sound is not changed at all.</string>
+    <string name="equalizer_preset">Preset</string>
+    <string name="equalizer_custom">Custom</string>
+    <string name="equalizer_flat">Flat</string>
+    <string name="equalizer_bands">Bands</string>
+    <string name="equalizer_reset">Reset</string>
+    <string name="equalizer_band">%1$s band</string>
     <!-- Catalog pages (album, artist, playlist) and the Explore tab -->
     <string name="refresh">Refresh</string>
     <string name="page_error_network">Could not reach the music service. Check your connection.</string>

@@ -71,6 +71,16 @@ class AppSettings(context: Context) {
         keepSearchHistoryState.value = enabled
     }
 
+    private val skipSilenceState = MutableStateFlow(prefs.getBoolean(KEY_SKIP_SILENCE, false))
+
+    /** Skip silent stretches in songs (the player's own feature). Off by default. */
+    val skipSilence: StateFlow<Boolean> = skipSilenceState.asStateFlow()
+
+    fun setSkipSilence(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_SKIP_SILENCE, enabled) }
+        skipSilenceState.value = enabled
+    }
+
     companion object {
         const val DEFAULT_CACHE_LIMIT_BYTES = 1024L * 1024 * 1024
         const val MIN_CACHE_LIMIT_BYTES = 100L * 1024 * 1024
@@ -85,5 +95,6 @@ class AppSettings(context: Context) {
         private const val KEY_DOWNLOAD_WIFI_ONLY = "download_wifi_only"
         private const val KEY_DOWNLOAD_LIKED = "download_liked"
         private const val KEY_KEEP_SEARCH_HISTORY = "keep_search_history"
+        private const val KEY_SKIP_SILENCE = "skip_silence"
     }
 }

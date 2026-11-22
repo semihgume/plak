@@ -33,7 +33,7 @@ class PlaybackEventLogger : Player.Listener {
         AppLog.e(TAG, "error ${error.errorCodeName} (${error.errorCode}): ${EventLog.causeChain(error)}")
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "player"
 
         fun stateName(state: Int) = when (state) {

@@ -108,6 +108,34 @@
     <string name="tab_search">Ara</string>
     <string name="tab_library">Kütüphane</string>
     <string name="tab_explore">Keşfet</string>
+    <!-- Uyku zamanlayıcısı, çalma hızı, sessizliği atlama ve ekolayzer -->
+    <string name="sleep_timer">Uyku zamanlayıcısı</string>
+    <plurals name="sleep_timer_minutes">
+        <item quantity="one">%d dakika</item>
+        <item quantity="other">%d dakika</item>
+    </plurals>
+    <string name="sleep_timer_end_of_song">Bu şarkının sonunda</string>
+    <string name="sleep_timer_end_of_song_short">Şarkı sonunda</string>
+    <string name="sleep_timer_pauses_in">%1$s sonra duraklatılacak</string>
+    <string name="sleep_timer_pauses_at_end">Bu şarkının sonunda duraklatılacak</string>
+    <string name="sleep_timer_turn_off">Zamanlayıcıyı kapat</string>
+    <string name="close">Kapat</string>
+    <string name="playback_speed">Çalma hızı</string>
+    <string name="skip_silence">Sessizliği atla</string>
+    <string name="skip_silence_summary">Şarkılardaki uzun duraklamalar ve sessiz bitişler gibi sessiz bölümleri atla.</string>
+    <string name="equalizer">Ekolayzer</string>
+    <string name="equalizer_on_with">Açık · %1$s</string>
+    <string name="equalizer_off">Kapalı</string>
+    <string name="equalizer_checking">Denetleniyor…</string>
+    <string name="equalizer_unavailable">Bu cihazda kullanılamıyor</string>
+    <string name="equalizer_use">Ekolayzeri kullan</string>
+    <string name="equalizer_use_summary">Her şarkının sesini ayarla. Kapalıyken ses hiç değiştirilmez.</string>
+    <string name="equalizer_preset">Hazır ayar</string>
+    <string name="equalizer_custom">Özel</string>
+    <string name="equalizer_flat">Düz</string>
+    <string name="equalizer_bands">Bantlar</string>
+    <string name="equalizer_reset">Sıfırla</string>
+    <string name="equalizer_band">%1$s bandı</string>
     <!-- Katalog sayfaları (albüm, sanatçı, çalma listesi) ve Keşfet sekmesi -->
     <string name="refresh">Yenile</string>
     <string name="page_error_network">Müzik servisine ulaşılamadı. Bağlantınızı kontrol edin.</string>

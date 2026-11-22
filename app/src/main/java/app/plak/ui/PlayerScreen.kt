@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.min
 import app.plak.R
 import app.plak.playback.PlayerUiState
 import app.plak.playback.RepeatMode
+import app.plak.playback.SleepTimerState
 
 /** Height of the player's top row (collapse and queue buttons), status bar excluded. */
 val PlayerHeaderHeight = 52.dp
@@ -93,6 +94,10 @@ fun PlayerScreen(
     onGoToArtist: (() -> Unit)? = null,
     /** Opens the current song's album page; null when the song has no album id. */
     onGoToAlbum: (() -> Unit)? = null,
+    sleepTimer: SleepTimerState = SleepTimerState.Off,
+    /** The sleep timer and speed row is shown only when both are given. */
+    sleepTimerActions: SleepTimerActions? = null,
+    onSetSpeed: ((Float) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     var pullDown by remember { mutableFloatStateOf(0f) }
@@ -123,6 +128,10 @@ fun PlayerScreen(
                     state, liked, onToggleLike, onTogglePlayPause, onSkipPrevious, onSkipNext, onSeek, onShuffleUpcoming,
                     onCycleRepeat,
                 )
+                if (sleepTimerActions != null && onSetSpeed != null) {
+                    Spacer(Modifier.height(8.dp))
+                    PlayerExtrasRow(state.hasMedia, sleepTimer, sleepTimerActions, state.speed, onSetSpeed)
+                }
             }
             if (maxWidth > maxHeight) {
                 // Landscape: artwork on the left, everything else on the right (scrolls if it must).

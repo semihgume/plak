@@ -86,6 +86,10 @@ fun SettingsScreen(
     onAutoplayChange: (Boolean) -> Unit,
     normalizeLoudness: Boolean,
     onNormalizeLoudnessChange: (Boolean) -> Unit,
+    skipSilence: Boolean,
+    onSkipSilenceChange: (Boolean) -> Unit,
+    /** The equalizer's row (see [EqualizerSettingsRow]), shown in the playback section. */
+    equalizerRow: @Composable () -> Unit,
     keepSearchHistory: Boolean,
     /** Turning it off deletes the kept searches. */
     onKeepSearchHistoryChange: (Boolean) -> Unit,
@@ -147,6 +151,15 @@ fun SettingsScreen(
                     onCheckedChange = onNormalizeLoudnessChange,
                 )
             }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.skip_silence),
+                    summary = stringResource(R.string.skip_silence_summary),
+                    checked = skipSilence,
+                    onCheckedChange = onSkipSilenceChange,
+                )
+            }
+            item { equalizerRow() }
 
             item { SectionHeader(stringResource(R.string.settings_search)) }
             item {

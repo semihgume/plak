@@ -40,6 +40,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object SettingsRoute
 @Serializable data object EventLogRoute
+@Serializable data object EqualizerRoute
 
 /** The bottom navigation bar's destinations, in display order. */
 enum class TopLevelTab(val graph: Any, val root: Any, @param:StringRes val label: Int, @param:DrawableRes val icon: Int) {

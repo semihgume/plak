@@ -45,6 +45,8 @@ data class PlayerUiState(
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
     val repeat: RepeatMode = RepeatMode.OFF,
+    /** Playback speed; 1 is normal (see [PlaybackSpeed]). Positions and durations are song time. */
+    val speed: Float = PlaybackSpeed.NORMAL,
     /** Latest playback error not yet shown to the user. */
     val error: PlayerError? = null,
 ) {
@@ -62,8 +64,11 @@ data class PlayerError(val id: Long, val message: String)
  * Songs it adds to the queue may carry a tag in their metadata extras (see [QueueEntry]), so a
  * whole-playlist start can later tell whether the queue is still its own.
  */
-class PlayerConnection(context: Context) : QueuePlayer {
+class PlayerConnection(context: Context, private val timer: SleepTimer) : QueuePlayer {
     private val context = context.applicationContext
+
+    /** The sleep timer; the playback service carries it out (see [SleepTimerDriver]). */
+    val sleepTimer: StateFlow<SleepTimerState> get() = timer.state
     private val scope = MainScope()
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -280,6 +285,17 @@ class PlayerConnection(context: Context) : QueuePlayer {
         }
     }
 
+    /** Pause after [minutes]. */
+    fun startSleepTimer(minutes: Int) = timer.startMinutes(minutes, SystemClock.elapsedRealtime())
+
+    /** Pause at the end of the song now playing. */
+    fun startSleepTimerAtEndOfSong() = timer.startEndOfSong()
+
+    fun cancelSleepTimer() = timer.cancel()
+
+    /** Plays at [speed] (one of [PlaybackSpeed.CHOICES]); the pitch stays as it is. */
+    fun setSpeed(speed: Float) = withController { c -> c.setPlaybackSpeed(speed) }
+
     fun togglePlayPause() = withController { c ->
         if (c.isPlaying) {
             c.pause()
@@ -328,6 +344,7 @@ class PlayerConnection(context: Context) : QueuePlayer {
                 currentIndex = if (player.mediaItemCount == 0) -1 else player.currentMediaItemIndex,
                 hasNext = player.hasNextMediaItem(),
                 hasPrevious = player.hasPreviousMediaItem(),
+                speed = player.playbackParameters.speed,
                 repeat = when (player.repeatMode) {
                     Player.REPEAT_MODE_ALL -> RepeatMode.ALL
                     Player.REPEAT_MODE_ONE -> RepeatMode.ONE

@@ -18,6 +18,9 @@ import app.plak.auto.AutoSupport
 import app.plak.diagnostics.AppLog
 import app.plak.ui.MainActivity
 import java.io.File
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Owns the player and the media library session; Media3 provides the media notification. The
@@ -33,6 +36,9 @@ class PlaybackService : MediaLibraryService() {
     private var autoplay: Autoplay? = null
     private var playTracking: PlayTracking? = null
     private var persistence: QueuePersistence? = null
+    private var sleepTimer: SleepTimerDriver? = null
+    private var equalizer: EqualizerController? = null
+    private val scope = MainScope()
 
     override fun onCreate() {
         super.onCreate()
@@ -55,9 +61,15 @@ class PlaybackService : MediaLibraryService() {
             .build()
         player.addListener(PlaybackEventLogger())
         AppLog.i("service", "created")
+        // The loudness gain and the sleep timer's fade each set their own factor of the volume.
+        val volume = PlayerVolume { value -> if (player.volume != value) player.volume = value }
         loudness = LoudnessController(
             player, container.resolvedStreams, container.audioCaches.cachedLoudness, container.settings.normalizeLoudness,
+            volume,
         ).also { it.start() }
+        sleepTimer = SleepTimerDriver(player, container.sleepTimer, volume).also { it.start() }
+        equalizer = EqualizerController(player, container.equalizer).also { it.start() }
+        scope.launch { container.settings.skipSilence.collect { player.skipSilenceEnabled = it } }
         // Queue keeping: recovery, autoplay, play tracking and persistence all listen to the
         // player; the network monitor starts last so its first callback finds them ready.
         val queueIdentity = QueueIdentity()
@@ -122,6 +134,11 @@ class PlaybackService : MediaLibraryService() {
         recovery = null
         network?.stop()
         network = null
+        scope.cancel()
+        sleepTimer?.release()
+        sleepTimer = null
+        equalizer?.release()
+        equalizer = null
         loudness?.release()
         loudness = null
         auto?.release()

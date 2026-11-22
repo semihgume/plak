@@ -26,8 +26,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        playerConnection = PlayerConnection(this)
         val container = (application as PlakApp).container
+        playerConnection = PlayerConnection(this, container.sleepTimer)
         // A new app language recreates the activity; requests to the service follow it.
         container.applyLocale(resources.configuration)
         val settings = container.settings

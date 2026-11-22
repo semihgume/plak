@@ -100,6 +100,14 @@ fun AppRoot(
     val activityOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val library: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)
     val playerState by playerConnection.state.collectAsStateWithLifecycle()
+    val sleepTimer by playerConnection.sleepTimer.collectAsStateWithLifecycle()
+    val sleepTimerActions = remember(playerConnection) {
+        SleepTimerActions(
+            playerConnection::startSleepTimer,
+            playerConnection::startSleepTimerAtEndOfSong,
+            playerConnection::cancelSleepTimer,
+        )
+    }
     val favoriteIds by library.favoriteIds.collectAsStateWithLifecycle()
     val pickerSongs by library.playlistPicker.collectAsStateWithLifecycle()
     val downloads: DownloadsViewModel = viewModel(factory = DownloadsViewModel.Factory)
@@ -502,6 +510,10 @@ fun AppRoot(
                         val lastError by diagnostics.lastError.collectAsStateWithLifecycle()
                         val selfTest by diagnostics.selfTest.collectAsStateWithLifecycle()
                         val normalizeLoudness by settings.normalizeLoudness.collectAsStateWithLifecycle()
+                        val skipSilence by settings.skipSilence.collectAsStateWithLifecycle()
+                        val equalizer: EqualizerViewModel = viewModel(factory = EqualizerViewModel.Factory)
+                        val equalizerAvailability by equalizer.availability.collectAsStateWithLifecycle()
+                        val equalizerSettings by equalizer.settings.collectAsStateWithLifecycle()
                         val autoplay by settings.autoplay.collectAsStateWithLifecycle()
                         val keepSearchHistory by settings.keepSearchHistory.collectAsStateWithLifecycle()
                         val backup by library.backupState.collectAsStateWithLifecycle()
@@ -529,6 +541,15 @@ fun AppRoot(
                             onAutoplayChange = settings::setAutoplay,
                             normalizeLoudness = normalizeLoudness,
                             onNormalizeLoudnessChange = settings::setNormalizeLoudness,
+                            skipSilence = skipSilence,
+                            onSkipSilenceChange = settings::setSkipSilence,
+                            equalizerRow = {
+                                EqualizerSettingsRow(
+                                    equalizerAvailability,
+                                    equalizerSettings,
+                                    onOpen = dropUnlessResumed { navController.navigate(EqualizerRoute) },
+                                )
+                            },
                             keepSearchHistory = keepSearchHistory,
                             onKeepSearchHistoryChange = settings::setKeepSearchHistory,
                             storage = StorageSettingsState(storageUse, cacheLimit, wifiOnly, downloadLiked),
@@ -550,6 +571,20 @@ fun AppRoot(
                             // Some file managers do not label .json files as JSON.
                             onRestoreBackup = { restoreLauncher.launch(RESTORE_MIME_TYPES) },
                             onDismissBackupResult = library::dismissBackupResult,
+                        )
+                    }
+                    composable<EqualizerRoute> {
+                        val equalizer: EqualizerViewModel = viewModel(factory = EqualizerViewModel.Factory)
+                        val availability by equalizer.availability.collectAsStateWithLifecycle()
+                        val equalizerSettings by equalizer.settings.collectAsStateWithLifecycle()
+                        EqualizerScreen(
+                            availability = availability,
+                            settings = equalizerSettings,
+                            onEnabledChange = equalizer::setEnabled,
+                            onSelectPreset = equalizer::selectPreset,
+                            onBandLevelChange = equalizer::setBandLevel,
+                            onReset = equalizer::reset,
+                            onBack = dropUnlessResumed { navController.popBackStack() },
                         )
                     }
                     composable<EventLogRoute> {
@@ -597,6 +632,9 @@ fun AppRoot(
                     onDownload = { current?.let { downloads.toggleSong(it, it.videoId in favoriteIds) } },
                     onGoToArtist = current?.artistId?.let { id -> { openCatalogPage(ArtistRoute(id)) } },
                     onGoToAlbum = current?.albumId?.let { id -> { openCatalogPage(AlbumRoute(id)) } },
+                    sleepTimer = sleepTimer,
+                    sleepTimerActions = sleepTimerActions,
+                    onSetSpeed = playerConnection::setSpeed,
                     modifier = if (showQueue) Modifier.clearAndSetSemantics {} else Modifier,
                 )
             }

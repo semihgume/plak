@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * Keeps [player]'s volume at the loudness-normalization gain of the current song. Re-applies
+ * Keeps [player]'s loudness-normalization gain (its part of [volume]) at that of the current song. Re-applies
  * when the current item changes, when any stream gets (re)resolved, and when the setting is
  * toggled. A song whose loudness is unknown plays at full volume.
  *
@@ -25,6 +25,7 @@ class LoudnessController(
     private val streams: ResolvedStreams,
     private val cachedLoudness: StateFlow<Map<String, Double>>,
     private val enabled: StateFlow<Boolean>,
+    private val volume: PlayerVolume,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -46,7 +47,7 @@ class LoudnessController(
     private fun apply() {
         val loudnessDb = currentVideoId()?.let { streams[it]?.loudnessDb ?: cachedLoudness.value[it] }
         val gain = LoudnessGain.forLoudness(loudnessDb, enabled.value)
-        if (player.volume != gain) player.volume = gain
+        volume.setLoudnessGain(gain)
     }
 
     private fun currentVideoId(): String? {
