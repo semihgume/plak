@@ -23,8 +23,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -38,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -67,6 +71,7 @@ private val CoverSize = 140.dp
 private fun CatalogScaffold(
     title: String,
     onBack: () -> Unit,
+    actions: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
@@ -74,10 +79,39 @@ private fun CatalogScaffold(
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { BackButton(onBack) },
+                actions = { actions() },
             )
         },
         content = content,
     )
+}
+
+/** The loaded page of [state], or null while it is loading or after it failed. */
+private val <T> PageState<T>.loadedPage: T? get() = (this as? PageState.Loaded)?.page
+
+/**
+ * The top bar's menu of a catalog page, holding "Share"; shown only once there is something to
+ * share ([share] is null while the page loads, or when its id is not one a link can be built from).
+ */
+@Composable
+private fun CatalogPageMenu(share: ShareContent?) {
+    if (share == null) return
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.share)) },
+                onClick = {
+                    expanded = false
+                    shareLink(context, share)
+                },
+            )
+        }
+    }
 }
 
 /** Loading, failed or loaded: the first two are handled here, [loaded] draws the page. */
@@ -112,7 +146,8 @@ fun AlbumScreen(
     onSave: (AlbumPage) -> Unit,
     onRemove: (AlbumPage) -> Unit,
 ) {
-    CatalogScaffold(title = "", onBack = onBack) { padding ->
+    val share = state.loadedPage?.let { ShareContent.album(it.title, it.artists, it.browseId, it.audioPlaylistId) }
+    CatalogScaffold(title = "", onBack = onBack, actions = { CatalogPageMenu(share) }) { padding ->
         PageContent(state, padding, onRetry) { album ->
             LazyColumn(
                 state = rememberLazyListState(),
@@ -351,7 +386,8 @@ fun ArtistScreen(
     onFollow: (ArtistPage) -> Unit,
     onUnfollow: (ArtistPage) -> Unit,
 ) {
-    CatalogScaffold(title = "", onBack = onBack) { padding ->
+    val share = state.loadedPage?.let { ShareContent.artist(it.name, it.browseId) }
+    CatalogScaffold(title = "", onBack = onBack, actions = { CatalogPageMenu(share) }) { padding ->
         PageContent(state, padding, onRetry) { artist ->
             // Indexes of the expanded song shelves; a list so that it can be saved.
             var expanded by rememberSaveable { mutableStateOf(listOf<Int>()) }
@@ -449,7 +485,8 @@ fun CatalogPlaylistScreen(
     onShuffle: (PlaylistContent) -> Unit,
     onSave: (PlaylistContent) -> Unit,
 ) {
-    CatalogScaffold(title = "", onBack = onBack) { padding ->
+    val share = state.loadedPage?.header?.let { ShareContent.playlist(it.title, it.playlistId) }
+    CatalogScaffold(title = "", onBack = onBack, actions = { CatalogPageMenu(share) }) { padding ->
         PageContent(state, padding, onRetry) { content ->
             val header = content.header
             val songs = content.songs

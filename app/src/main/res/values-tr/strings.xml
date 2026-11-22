@@ -211,7 +211,7 @@
     <string name="backup_saved_message">Yedek kaydedildi</string>
     <string name="library_error_message">Kütüphane değiştirilemedi: %1$s</string>
     <string name="settings_library">Kütüphane</string>
-    <string name="backup_hint">Beğendiklerinizi, çalma listelerinizi ve çalma geçmişinizi bir dosyaya kaydedin ya da bir dosyadan geri ekleyin. Geri yükleme var olanlarla birleştirir; hiçbir şey silinmez.</string>
+    <string name="backup_hint">Beğendiklerinizi, çalma listelerinizi, kaydettiğiniz albümleri, takip ettiğiniz sanatçıları ve çalma geçmişinizi bir dosyaya kaydedin ya da bir dosyadan geri ekleyin. Geri yükleme var olanlarla birleştirir; hiçbir şey silinmez.</string>
     <string name="backup_export">Yedeği dışa aktar</string>
     <string name="backup_exporting">Dışa aktarılıyor…</string>
     <string name="backup_restore">Yedekten geri yükle</string>
@@ -322,7 +322,7 @@
     <string name="retry_download">İndirmeyi yeniden dene</string>
     <string name="remove_all_downloads">Tüm indirilenleri kaldır</string>
     <string name="remove_all_downloads_title">Tüm indirilenler kaldırılsın mı?</string>
-    <string name="remove_all_downloads_text">İndirilen bütün şarkılar bu telefondan silinir; çalma listeleri ve beğendikleriniz artık indirilmez. Kütüphaneniz değişmez.</string>
+    <string name="remove_all_downloads_text">İndirilen bütün şarkılar bu telefondan silinir; çalma listeleri, albümler ve beğendikleriniz artık indirilmez. Kütüphaneniz değişmez.</string>
     <string name="download_added_message">İndiriliyor: %1$s</string>
     <string name="download_removed_message">İndirme kaldırıldı: %1$s</string>
     <string name="kept_with_liked_message">“%1$s” beğendiklerinizle birlikte indirildi. Kaldırmak için “Beğendiklerimi indir”i kapatın.</string>

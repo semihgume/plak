@@ -213,7 +213,7 @@
     <string name="backup_saved_message">Backup saved</string>
     <string name="library_error_message">Could not change the library: %1$s</string>
     <string name="settings_library">Library</string>
-    <string name="backup_hint">Save your liked songs, playlists and play history to a file, or add them back from one. Restoring merges with what is already here; nothing is deleted.</string>
+    <string name="backup_hint">Save your liked songs, playlists, saved albums, followed artists and play history to a file, or add them back from one. Restoring merges with what is already here; nothing is deleted.</string>
     <string name="backup_export">Export backup</string>
     <string name="backup_exporting">Exporting…</string>
     <string name="backup_restore">Restore from backup</string>
@@ -324,7 +324,7 @@
     <string name="retry_download">Retry download</string>
     <string name="remove_all_downloads">Remove all downloads</string>
     <string name="remove_all_downloads_title">Remove all downloads?</string>
-    <string name="remove_all_downloads_text">Every downloaded song will be deleted from this phone, and playlists and liked songs stop downloading. Your library is not changed.</string>
+    <string name="remove_all_downloads_text">Every downloaded song will be deleted from this phone, and playlists, albums and liked songs stop downloading. Your library is not changed.</string>
     <string name="download_added_message">Downloading: %1$s</string>
     <string name="download_removed_message">Download removed: %1$s</string>
     <string name="kept_with_liked_message">“%1$s” is downloaded with your liked songs. Turn off “Download liked songs” to remove it.</string>

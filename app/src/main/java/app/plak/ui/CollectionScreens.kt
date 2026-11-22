@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -109,7 +110,7 @@ fun SavedAlbumsScreen(
 /**
  * One saved album as stored in the library: cover, title, artists (opening the artist page when
  * the album names one) and year, the download switch, "Play" and "Shuffle", then its songs.
- * [album] is null while loading. The top bar's menu removes the album, after asking.
+ * [album] is null while loading. The top bar's menu shares the album, or removes it after asking.
  */
 @Composable
 fun SavedAlbumScreen(
@@ -138,7 +139,17 @@ fun SavedAlbumScreen(
     CollectionScaffold(
         title = "",
         onBack = onBack,
-        actions = { if (album != null) SavedAlbumMenu(onRemove = { confirmingRemove = true }) },
+        actions = {
+            if (album != null) {
+                val context = LocalContext.current
+                val details = album.details
+                val share = ShareContent.album(details.title, details.artists, details.browseId, details.playlistId)
+                SavedAlbumMenu(
+                    onShare = share?.let { { shareLink(context, it) } },
+                    onRemove = { confirmingRemove = true },
+                )
+            }
+        },
     ) { padding ->
         if (album == null) return@CollectionScaffold
         val details = album.details
@@ -191,13 +202,22 @@ fun SavedAlbumScreen(
 }
 
 @Composable
-private fun SavedAlbumMenu(onRemove: () -> Unit) {
+private fun SavedAlbumMenu(onShare: (() -> Unit)?, onRemove: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (onShare != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.share)) },
+                    onClick = {
+                        expanded = false
+                        onShare()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.remove_from_library)) },
                 onClick = {
