@@ -91,6 +91,24 @@ class LiveTest {
         }
     }
 
+    /** Low quality picks one of the low formats on every playback profile, and it serves the whole file. */
+    @Test
+    fun c_lowQualityResolvesALowFormatThatServesTheWholeFile() {
+        assumeTrue("live tests disabled", live)
+        val names = ClientProfile.PLAYBACK.map { it.clientName }
+        for (name in names) {
+            innerTube.invalidate(firstSong.videoId)
+            val stream = runBlocking {
+                innerTube.resolveAudio(firstSong.videoId, exclude = names.toSet() - name, quality = AudioQuality.LOW)
+            }
+            println("low: ${stream.clientName} itag=${stream.itag} ${stream.mimeType} bitrate=${stream.bitrate} size=${stream.contentLength}")
+            assertEquals(name, stream.clientName)
+            assertTrue("itag ${stream.itag} is not a low format", stream.itag in AudioQuality.LOW_ITAGS)
+            downloadAll(stream)
+        }
+        innerTube.invalidate(firstSong.videoId)
+    }
+
     /** The in-app self-test, including its fixed query and video id, passes against YouTube today. */
     @Test
     fun d_selfTestPasses() {

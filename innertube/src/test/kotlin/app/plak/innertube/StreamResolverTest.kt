@@ -96,6 +96,151 @@ class StreamResolverTest {
         )
     }
 
+    // --- quality --------------------------------------------------------------------------
+
+    private val heAac = "audio/mp4; codecs=\"mp4a.40.5\""
+
+    /** The five audio formats every song offered on 2026-11-22 (dQw4w9WgXcQ's bitrates). */
+    private fun measured(vararg without: Int) = listOf(
+        format(251, opus, 136_544), format(140, aac, 130_677), format(250, opus, 65_508),
+        format(139, heAac, 50_152), format(249, opus, 49_496),
+    ).filter { it.itag !in without }
+
+    @Test
+    fun `high picks what it always picked from the measured formats`() {
+        assertEquals(251, StreamResolver.selectFormat(measured())?.itag)
+        assertEquals(251, StreamResolver.selectFormat(measured(), AudioQuality.HIGH)?.itag)
+        assertEquals(140, StreamResolver.selectFormat(measured(251, 250, 249))?.itag)
+    }
+
+    @Test
+    fun `low steps down 250, 249, 139, then whatever high picks`() {
+        fun low(vararg without: Int) = StreamResolver.selectFormat(measured(*without), AudioQuality.LOW)?.itag
+        assertEquals(250, low())
+        assertEquals(249, low(250))
+        // 139's peak bitrate is above 249's here; the rank decides, not the bitrate.
+        assertEquals(139, low(250, 249))
+        assertEquals(251, low(250, 249, 139))
+        assertEquals(140, low(251, 250, 249, 139))
+    }
+
+    @Test
+    fun `low skips unusable low formats and checks their codec`() {
+        val chosen = StreamResolver.selectFormat(
+            listOf(
+                format(251, opus, 136_000),
+                format(250, opus, 65_000, url = null, cipher = "s=abc"),
+                format(249, opus, 50_000, length = null),
+                // An itag in the wrong container is not the format the rank means.
+                format(139, opus, 49_000),
+            ),
+            AudioQuality.LOW,
+        )
+        assertEquals(251, chosen?.itag)
+    }
+
+    @Test
+    fun `quality of an itag`() {
+        assertEquals(listOf(250, 249, 139).map { AudioQuality.LOW }, listOf(250, 249, 139).map(AudioQuality::of))
+        assertEquals(listOf(251, 140, 141, 0).map { AudioQuality.HIGH }, listOf(251, 140, 141, 0).map(AudioQuality::of))
+        // Asking again with the quality of a pick finds the same pick.
+        for (without in listOf(intArrayOf(), intArrayOf(250), intArrayOf(250, 249), intArrayOf(250, 249, 139), intArrayOf(251, 250, 249, 139))) {
+            val formats = measured(*without)
+            for (q in AudioQuality.entries) {
+                val pick = StreamResolver.selectFormat(formats, q)!!
+                assertSame(pick, StreamResolver.selectFormat(formats, AudioQuality.of(pick.itag)))
+            }
+        }
+    }
+
+    @Test
+    fun `resolves each quality to its own file and caches them apart`() = runTest {
+        val player = FakePlayer(mapOf("VISIONOS" to { ok(*measured().toTypedArray()) }))
+        val resolver = resolver(player)
+        val high = resolver.resolve("vid")
+        val low = resolver.resolve("vid", quality = AudioQuality.LOW)
+        assertEquals(251, high.itag)
+        assertEquals(250, low.itag)
+        assertEquals(2, player.calls.get())
+        // Each quality now answers from the cache with its own stream, in either order.
+        assertSame(low, resolver.resolve("vid", quality = AudioQuality.LOW))
+        assertSame(high, resolver.resolve("vid", quality = AudioQuality.HIGH))
+        assertSame(high, resolver.resolve("vid"))
+        assertEquals(2, player.calls.get())
+    }
+
+    @Test
+    fun `a cached low stream is not handed to a high request`() = runTest {
+        val player = FakePlayer(mapOf("VISIONOS" to { ok(*measured().toTypedArray()) }))
+        val resolver = resolver(player)
+        assertEquals(250, resolver.resolve("vid", quality = AudioQuality.LOW).itag)
+        assertEquals(251, resolver.resolve("vid").itag)
+        assertEquals(2, player.calls.get())
+    }
+
+    @Test
+    fun `when low falls back to the high pick both qualities share one resolution`() = runTest {
+        val player = FakePlayer(mapOf("VISIONOS" to { ok(*measured(250, 249, 139).toTypedArray()) }))
+        val resolver = resolver(player)
+        val low = resolver.resolve("vid", quality = AudioQuality.LOW)
+        assertEquals(251, low.itag)
+        assertSame(low, resolver.resolve("vid", quality = AudioQuality.HIGH))
+        assertEquals(1, player.calls.get())
+    }
+
+    @Test
+    fun `a high resolution is not reused for low even when the response offered low formats`() = runTest {
+        // The response is not kept, only the verified stream; low needs its own verified URL.
+        val player = FakePlayer(mapOf("VISIONOS" to { ok(*measured().toTypedArray()) }))
+        val resolver = resolver(player)
+        resolver.resolve("vid")
+        assertEquals(250, resolver.resolve("vid", quality = AudioQuality.LOW).itag)
+        assertEquals(2, player.calls.get())
+    }
+
+    @Test
+    fun `low falls back to the next profile like high does`() = runTest {
+        val player = FakePlayer(
+            mapOf(
+                "VISIONOS" to { ok(format(250, opus, 65_000, url = "https://bad"), format(251, opus, 136_000)) },
+                "ANDROID_VR" to { ok(*measured().toTypedArray()) },
+            ),
+        )
+        val verifier = StreamVerifier { url, _ -> if (url == "https://bad") throw NetworkException("403", httpCode = 403) }
+        val stream = resolver(player, verifier).resolve("vid", quality = AudioQuality.LOW)
+        assertEquals("ANDROID_VR", stream.clientName)
+        assertEquals(250, stream.itag)
+    }
+
+    @Test
+    fun `invalidate drops every quality`() = runTest {
+        val player = FakePlayer(mapOf("VISIONOS" to { ok(*measured().toTypedArray()) }))
+        val resolver = resolver(player)
+        resolver.resolve("vid")
+        resolver.resolve("vid", quality = AudioQuality.LOW)
+        resolver.invalidate("vid")
+        resolver.resolve("vid")
+        resolver.resolve("vid", quality = AudioQuality.LOW)
+        assertEquals(4, player.calls.get())
+    }
+
+    @Test
+    fun `concurrent calls for different qualities do not share a resolution`() = runBlocking {
+        val player = FakePlayer(mapOf("VISIONOS" to { ok(*measured().toTypedArray()) }))
+        val gate = CompletableDeferred<Unit>()
+        player.waitOn = gate
+        val resolver = StreamResolver(player, acceptAll, clock = { 0L }, workContext = Dispatchers.Default)
+        val calls = (1..8).map { i ->
+            val quality = if (i % 2 == 0) AudioQuality.LOW else AudioQuality.HIGH
+            async(Dispatchers.Default) { quality to resolver.resolve("vid", quality = quality) }
+        }
+        delay(300)
+        gate.complete(Unit)
+        val results = calls.awaitAll()
+        assertEquals(2, player.calls.get())
+        results.forEach { (quality, stream) -> assertEquals(if (quality == AudioQuality.LOW) 250 else 251, stream.itag) }
+    }
+
     // --- resolution and fallback ----------------------------------------------------------
 
     @Test
@@ -309,13 +454,22 @@ class StreamResolverTest {
         resolver.resolve("vid")
         resolver.resolve("vid")
         resolver.invalidate("vid")
-        assertEquals(4, lines.size)
+        resolver.resolve("vid", quality = AudioQuality.LOW)
+        resolver.resolve("vid", quality = AudioQuality.LOW)
+        assertEquals(7, lines.size)
         assertTrue(lines[0], lines[0].startsWith("W resolver vid: VISIONOS 1.02 failed after"))
         assertTrue(lines[0], lines[0].endsWith("playability UNPLAYABLE (Sign in)"))
         assertTrue(lines[1], lines[1].startsWith("I resolver vid: ANDROID_VR 1.65.10 OK, itag 251"))
         assertTrue(lines[1], lines[1].contains("host *.googlevideo.com"))
         assertTrue(lines[2], lines[2].startsWith("D resolver vid: cache hit (ANDROID_VR, itag 251"))
         assertEquals("I resolver vid: invalidated", lines[3])
+        assertTrue(lines[1], lines[1].contains("high quality"))
+        assertTrue(lines[2], lines[2].contains("high quality"))
+        // VISIONOS still refuses, so low comes from ANDROID_VR too (the fake offers only 251: low falls back to it).
+        assertTrue(lines[4], lines[4].startsWith("W resolver vid: VISIONOS 1.02 failed after"))
+        assertTrue(lines[5], lines[5].startsWith("I resolver vid: ANDROID_VR 1.65.10 OK, itag 251"))
+        assertTrue(lines[5], lines[5].contains("low quality"))
+        assertTrue(lines[6], lines[6].startsWith("D resolver vid: cache hit (ANDROID_VR, itag 251, low quality"))
         assertTrue(lines.none { "videoplayback" in it || "198.51.100.4" in it })
     }
 

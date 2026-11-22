@@ -341,6 +341,15 @@
     <string name="clear_cache_title">Önbellek temizlensin mi?</string>
     <string name="clear_cache_text">Son çaldığınız şarkılar yeniden internetten yüklenir. İndirilenler silinmez.</string>
 
+    <!-- Ses kalitesi -->
+    <string name="audio_quality_wifi">Wi-Fi\'da ses kalitesi</string>
+    <string name="audio_quality_mobile">Mobil veride ses kalitesi</string>
+    <string name="audio_quality_high">Yüksek</string>
+    <string name="audio_quality_low">Düşük</string>
+    <string name="audio_quality_high_summary">En iyi ses, dakikada yaklaşık 1 MB</string>
+    <string name="audio_quality_low_summary">Yarısı kadar veri, dakikada yaklaşık 0,5 MB</string>
+    <string name="audio_quality_hint">Değişiklik bir sonraki şarkıdan itibaren geçerli olur. İndirilenler her zaman yüksek kalitededir; telefonda zaten bulunan şarkılar olduğu gibi çalar.</string>
+
     <!-- İndirme bildirimi -->
     <string name="download_channel_name">Şarkı indirme</string>
     <string name="download_notification_downloading">Şarkılar indiriliyor</string>

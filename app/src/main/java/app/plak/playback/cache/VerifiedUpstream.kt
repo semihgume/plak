@@ -9,6 +9,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.Cache
+import app.plak.innertube.AudioQuality
 
 /**
  * The network end of a cached read: wraps the YouTube source and, once it has resolved which
@@ -84,12 +85,14 @@ class WritePermit {
 
 /**
  * What one player read (one [SongDataSource], i.e. one playlist item being prepared) has
- * committed to: the file it expects for the current open and the file it already served.
- * Written by the loader thread only; volatile for the odd cross-thread look.
+ * committed to: the file it expects for the current open, the file it already served and the
+ * quality it asked for when it did. Written by the loader thread only; volatile for the odd
+ * cross-thread look.
  */
 class ReadIdentity {
     @Volatile var expected: AudioFileId? = null
     @Volatile var served: AudioFileId? = null
+    @Volatile var servedQuality: AudioQuality? = null
 
     val expectedOrServed: AudioFileId? get() = expected ?: served
 

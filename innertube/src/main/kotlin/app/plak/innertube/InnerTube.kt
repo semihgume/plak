@@ -32,9 +32,9 @@ class InnerTube(
         probe = object : SelfTest.Probe {
             override suspend fun visitorData() = visitorData.refresh()
             override suspend fun search(query: String) = searchSongs(query)
-            override suspend fun resolveFresh(videoId: String): AudioStream {
+            override suspend fun resolveFresh(videoId: String, quality: AudioQuality): AudioStream {
                 invalidate(videoId)
-                return resolveAudio(videoId)
+                return resolveAudio(videoId, quality = quality)
             }
             override suspend fun fetchRange(stream: AudioStream, first: Long, last: Long) =
                 httpClient.fetchRange(stream.url, stream.userAgent, first, last, readBody = true)
@@ -178,21 +178,28 @@ class InnerTube(
     suspend fun radioContinuation(continuation: String): RadioPage = radioApi.radioContinuation(continuation)
 
     /**
-     * A directly fetchable audio stream for [videoId], trying playback profiles in order and
-     * skipping those whose `clientName` is in [exclude]. Cached until shortly before expiry.
+     * A directly fetchable audio stream for [videoId] in [quality], trying playback profiles in
+     * order and skipping those whose `clientName` is in [exclude]. Cached per quality until
+     * shortly before expiry.
      */
-    suspend fun resolveAudio(videoId: String, exclude: Set<String> = emptySet()): AudioStream =
-        resolver.resolve(videoId, exclude)
+    suspend fun resolveAudio(
+        videoId: String,
+        exclude: Set<String> = emptySet(),
+        quality: AudioQuality = AudioQuality.HIGH,
+    ): AudioStream = resolver.resolve(videoId, exclude, quality)
 
-    /** Forgets the cached stream of [videoId], e.g. after the CDN rejected its URL. */
+    /** Forgets the cached streams of [videoId] (every quality), e.g. after the CDN rejected a URL. */
     fun invalidate(videoId: String) = resolver.invalidate(videoId)
 
     /**
-     * Runs the end-to-end check described in [SelfTest]; [onStep] sees each result as soon as
-     * it is known. Never throws except on cancellation.
+     * Runs the end-to-end check described in [SelfTest], resolving the audio in [quality] (the
+     * one playback would use now); [onStep] sees each result as soon as it is known. Never
+     * throws except on cancellation.
      */
-    suspend fun runSelfTest(onStep: (SelfTest.Result) -> Unit = {}): List<SelfTest.Result> =
-        selfTest.run(onStep)
+    suspend fun runSelfTest(
+        quality: AudioQuality = AudioQuality.HIGH,
+        onStep: (SelfTest.Result) -> Unit = {},
+    ): List<SelfTest.Result> = selfTest.run(quality, onStep)
 
     private companion object {
         const val TAG_SEARCH = "search"

@@ -13,9 +13,11 @@ import kotlin.coroutines.CoroutineContext
  * Picks a directly fetchable audio file for a video by asking the playback profiles in
  * order, and caches the result until shortly before the URL expires.
  *
- * Concurrent [resolve] calls for the same video (and the same exclusions) share one
- * resolution. The resolution runs in the resolver's own scope, so a cancelled caller does
- * not abort it for the others.
+ * Results are cached per video and [AudioQuality]: a request for one quality is never answered
+ * with the file picked for the other, except where both pick the very same format (a response
+ * without any low format). Concurrent [resolve] calls for the same video, quality and
+ * exclusions share one resolution. The resolution runs in the resolver's own scope, so a
+ * cancelled caller does not abort it for the others.
  */
 class StreamResolver(
     private val playerApi: PlayerApi,
@@ -27,19 +29,32 @@ class StreamResolver(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + workContext)
     private val lock = Any()
-    private val cache = HashMap<String, AudioStream>()
-    private val inFlight = HashMap<Pair<String, Set<String>>, Deferred<AudioStream>>()
+    private val cache = HashMap<CacheKey, AudioStream>()
+    private val inFlight = HashMap<Request, Deferred<AudioStream>>()
 
-    suspend fun resolve(videoId: String, exclude: Set<String> = emptySet()): AudioStream {
+    private data class CacheKey(val videoId: String, val quality: AudioQuality)
+
+    private data class Request(val videoId: String, val quality: AudioQuality, val exclude: Set<String>)
+
+    /**
+     * The stream of [videoId] in [quality], from the first profile not in [exclude] that serves
+     * one. [AudioQuality.HIGH] is what playback always used.
+     */
+    suspend fun resolve(
+        videoId: String,
+        exclude: Set<String> = emptySet(),
+        quality: AudioQuality = AudioQuality.HIGH,
+    ): AudioStream {
         var hit: AudioStream? = null
         val pending = synchronized(lock) {
-            cache[videoId]?.let { cached ->
-                if (!isFresh(cached)) cache.remove(videoId)
+            val cacheKey = CacheKey(videoId, quality)
+            cache[cacheKey]?.let { cached ->
+                if (!isFresh(cached)) cache.remove(cacheKey)
                 else if (cached.clientName !in exclude) hit = cached
             }
             if (hit != null) return@synchronized null
-            val key = videoId to exclude
-            inFlight[key] ?: scope.async(start = CoroutineStart.LAZY) { resolveNow(videoId, exclude) }
+            val key = Request(videoId, quality, exclude)
+            inFlight[key] ?: scope.async(start = CoroutineStart.LAZY) { resolveNow(videoId, quality, exclude) }
                 .also { job ->
                     inFlight[key] = job
                     job.invokeOnCompletion {
@@ -51,7 +66,7 @@ class StreamResolver(
         hit?.let {
             events.log(
                 LogLevel.DEBUG, TAG,
-                "$videoId: cache hit (${it.clientName}, itag ${it.itag}, expires in " +
+                "$videoId: cache hit (${it.clientName}, itag ${it.itag}, ${quality.label} quality, expires in " +
                     "${(it.expiresAtEpochMs - clock()) / 60_000} min)",
             )
             return it
@@ -59,24 +74,29 @@ class StreamResolver(
         return pending!!.await()
     }
 
+    /** Forgets the cached streams of [videoId] in every quality. */
     fun invalidate(videoId: String) {
-        val removed = synchronized(lock) { cache.remove(videoId) }
-        events.log(LogLevel.INFO, TAG, "$videoId: invalidated" + if (removed == null) " (was not cached)" else "")
+        val removed = synchronized(lock) {
+            val keys = cache.keys.filter { it.videoId == videoId }
+            keys.forEach(cache::remove)
+            keys.isNotEmpty()
+        }
+        events.log(LogLevel.INFO, TAG, "$videoId: invalidated" + if (!removed) " (was not cached)" else "")
     }
 
     private fun isFresh(stream: AudioStream): Boolean =
         clock() < stream.expiresAtEpochMs - EXPIRY_MARGIN_MS
 
-    private suspend fun resolveNow(videoId: String, exclude: Set<String>): AudioStream {
+    private suspend fun resolveNow(videoId: String, quality: AudioQuality, exclude: Set<String>): AudioStream {
         val attempts = mutableListOf<NoStreamException.Attempt>()
         val failures = mutableListOf<Exception>()
         for (profile in profiles) {
             if (profile.clientName in exclude) continue
             val started = System.nanoTime()
             try {
-                val stream = tryProfile(videoId, profile)
-                synchronized(lock) { cache[videoId] = stream }
-                events.log(LogLevel.INFO, TAG, describeSuccess(profile, stream, elapsedMs(started)))
+                val (stream, answers) = tryProfile(videoId, profile, quality)
+                synchronized(lock) { answers.forEach { cache[CacheKey(videoId, it)] = stream } }
+                events.log(LogLevel.INFO, TAG, describeSuccess(profile, stream, quality, elapsedMs(started)))
                 return stream
             } catch (e: CancellationException) {
                 throw e
@@ -98,7 +118,12 @@ class StreamResolver(
         throw error
     }
 
-    private suspend fun tryProfile(videoId: String, profile: ClientProfile): AudioStream {
+    /** The stream for [quality], and every quality whose pick from this response is the same format. */
+    private suspend fun tryProfile(
+        videoId: String,
+        profile: ClientProfile,
+        quality: AudioQuality,
+    ): Pair<AudioStream, List<AudioQuality>> {
         val response = playerApi.player(videoId, profile)
         val status = response.playabilityStatus?.status
         if (status != "OK") {
@@ -106,12 +131,13 @@ class StreamResolver(
         }
         val streamingData = response.streamingData
             ?: throw ParseException("Status OK but no streamingData")
-        val format = selectFormat(streamingData.adaptiveFormats)
-            ?: throw ProfileFailure(describeMissingFormat(streamingData.adaptiveFormats))
+        val formats = streamingData.adaptiveFormats
+        val format = selectFormat(formats, quality)
+            ?: throw ProfileFailure(describeMissingFormat(formats))
         val url = format.url!!
         verifier.verify(url, profile.userAgent)
         val expiresInMs = (streamingData.expiresInSeconds?.toLongOrNull() ?: DEFAULT_EXPIRY_SECONDS) * 1000
-        return AudioStream(
+        val stream = AudioStream(
             videoId = videoId,
             url = url,
             mimeType = format.mimeType,
@@ -125,12 +151,13 @@ class StreamResolver(
             maxRangeBytes = profile.maxRangeBytes,
             loudnessDb = format.loudnessDb ?: response.playerConfig?.audioConfig?.relativeLoudnessDb(),
         )
+        return stream to AudioQuality.entries.filter { it == quality || selectFormat(formats, it) === format }
     }
 
-    private fun describeSuccess(profile: ClientProfile, stream: AudioStream, ms: Long): String =
+    private fun describeSuccess(profile: ClientProfile, stream: AudioStream, quality: AudioQuality, ms: Long): String =
         "${stream.videoId}: ${profile.clientName} ${profile.clientVersion} OK, itag ${stream.itag} " +
             "${stream.mimeType}, ${stream.bitrate / 1000} kbps, ${stream.contentLength} bytes, " +
-            "verified, host ${Redaction.host(stream.url)}, $ms ms"
+            "${quality.label} quality, verified, host ${Redaction.host(stream.url)}, $ms ms"
 
     private fun describeFailure(videoId: String, profile: ClientProfile, e: Exception, ms: Long): String {
         val what = when (e) {
@@ -153,19 +180,32 @@ class StreamResolver(
         const val DEFAULT_EXPIRY_SECONDS = 30 * 60L
 
         /**
-         * Among audio formats with a plain URL and a known size: Opus (`audio/webm`) with the
-         * highest bitrate, else AAC (`audio/mp4`, `mp4a` codec) with the highest bitrate.
+         * Among audio formats with a plain URL and a known size, for [AudioQuality.HIGH]: Opus
+         * (`audio/webm`) with the highest bitrate, else AAC (`audio/mp4`, `mp4a` codec) with the
+         * highest bitrate. For [AudioQuality.LOW]: the first of [AudioQuality.LOW_ITAGS] offered
+         * in its codec (Opus 250, Opus 249, AAC 139), else the [AudioQuality.HIGH] pick.
+         * Bitrates are only compared within one codec.
          */
-        fun selectFormat(formats: List<PlayerResponse.Format>): PlayerResponse.Format? {
+        fun selectFormat(
+            formats: List<PlayerResponse.Format>,
+            quality: AudioQuality = AudioQuality.HIGH,
+        ): PlayerResponse.Format? {
             val usable = formats.filter {
                 it.mimeType.startsWith("audio/") &&
                     !it.url.isNullOrBlank() &&
                     (it.contentLength?.toLongOrNull() ?: 0L) > 0L
             }
-            return usable.filter { it.mimeType.startsWith("audio/webm") }.maxByOrNull { it.bitrate }
-                ?: usable.filter { it.mimeType.startsWith("audio/mp4") && "mp4a" in it.mimeType }
-                    .maxByOrNull { it.bitrate }
+            val opus = usable.filter { it.mimeType.startsWith("audio/webm") }
+            val aac = usable.filter { it.mimeType.startsWith("audio/mp4") && "mp4a" in it.mimeType }
+            val high = opus.maxByOrNull { it.bitrate } ?: aac.maxByOrNull { it.bitrate }
+            if (quality == AudioQuality.HIGH) return high
+            return AudioQuality.LOW_ITAGS.firstNotNullOfOrNull { itag ->
+                (if (itag == AAC_LOW_ITAG) aac else opus).firstOrNull { it.itag == itag }
+            } ?: high
         }
+
+        /** The one AAC itag among [AudioQuality.LOW_ITAGS] (HE-AAC); the others are Opus. */
+        private const val AAC_LOW_ITAG = 139
 
         private fun describeMissingFormat(formats: List<PlayerResponse.Format>): String {
             val audio = formats.filter { it.mimeType.startsWith("audio/") }

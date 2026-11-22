@@ -13,6 +13,8 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.Cache.CacheException
 import androidx.media3.datasource.cache.SimpleCache
 import app.plak.diagnostics.AppLog
+import app.plak.innertube.AudioQuality
+import app.plak.settings.AudioQualitySettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
 fun interface SongResolver {
     /** Blocking; throws [IOException] (as the network data source would) when it cannot tell. */
     @Throws(IOException::class)
-    fun resolve(videoId: String, dataSpec: DataSpec): SongRecord
+    fun resolve(videoId: String, quality: AudioQuality, dataSpec: DataSpec): SongRecord
 }
 
 /**
@@ -43,8 +45,9 @@ fun interface SongResolver {
  *
  * Entries are keyed by song ([SongCacheKeys]) and carry a [SongRecord] (file identity and
  * loudness); [IntegrityGuard] keeps bytes of different files apart. Players read through
- * [playerDataSourceFactory]. Everything here is thread-safe; the caches open on a background
- * thread at start, and methods called before that finishes wait for it.
+ * [playerDataSourceFactory], in the quality [QualityPlanner] picks from [audioQuality] and
+ * [isMeteredNetwork]; downloads are always high. Everything here is thread-safe; the caches
+ * open on a background thread at start, and methods called before that finishes wait for it.
  */
 class AudioCaches(
     private val rootDir: File,
@@ -53,6 +56,10 @@ class AudioCaches(
     /** Creates the network source ([app.plak.playback.YouTubeDataSource]); must be [IdentifiedDataSource]s. */
     private val networkSourceFactory: DataSource.Factory,
     private val resolver: SongResolver,
+    /** The audio quality setting; read at every open of a song by the player. */
+    private val audioQuality: StateFlow<AudioQualitySettings>,
+    /** Whether the phone is on mobile data now ([app.plak.playback.MeteredNetwork]). Any thread. */
+    private val isMeteredNetwork: () -> Boolean,
     private val scope: CoroutineScope,
 ) {
     val guard = IntegrityGuard()
@@ -114,7 +121,9 @@ class AudioCaches(
      * download cache, reads missing bytes from the network with the same integrity rules (a
      * partial download of another file is discarded and the download fails once, so its retry
      * starts over). Download requests use `plak://song/<videoId>` URIs; their cache key is
-     * [SongCacheKeys.forVideoId] (set `customCacheKey` to it or leave it unset).
+     * [SongCacheKeys.forVideoId] (set `customCacheKey` to it or leave it unset). Downloads are
+     * always the high file: their requests carry no quality, which the network source reads as
+     * high (`YouTubeDataSource.qualityOf`).
      */
     val downloadDataSourceFactory: CacheDataSource.Factory by lazy {
         CacheDataSource.Factory()
@@ -193,7 +202,12 @@ class AudioCaches(
     internal fun createNetworkSource(): IdentifiedDataSource =
         networkSourceFactory.createDataSource() as IdentifiedDataSource
 
-    internal fun resolve(videoId: String, dataSpec: DataSpec): SongRecord = resolver.resolve(videoId, dataSpec)
+    internal fun resolve(videoId: String, quality: AudioQuality, dataSpec: DataSpec): SongRecord =
+        resolver.resolve(videoId, quality, dataSpec)
+
+    internal val audioQualitySettings: AudioQualitySettings get() = audioQuality.value
+
+    internal fun isMetered(): Boolean = isMeteredNetwork()
 
     internal fun publishLoudness(videoId: String, loudnessDb: Double) {
         loudness.update { current ->

@@ -610,6 +610,7 @@ fun AppRoot(
                         val equalizer: EqualizerViewModel = viewModel(factory = EqualizerViewModel.Factory)
                         val equalizerAvailability by equalizer.availability.collectAsStateWithLifecycle()
                         val equalizerSettings by equalizer.settings.collectAsStateWithLifecycle()
+                        val audioQuality by settings.audioQuality.collectAsStateWithLifecycle()
                         val autoplay by settings.autoplay.collectAsStateWithLifecycle()
                         val keepSearchHistory by settings.keepSearchHistory.collectAsStateWithLifecycle()
                         val backup by library.backupState.collectAsStateWithLifecycle()
@@ -646,6 +647,9 @@ fun AppRoot(
                                     onOpen = dropUnlessResumed { navController.navigate(EqualizerRoute) },
                                 )
                             },
+                            audioQuality = audioQuality,
+                            onWifiAudioQualityChange = settings::setWifiAudioQuality,
+                            onMobileAudioQualityChange = settings::setMobileAudioQuality,
                             keepSearchHistory = keepSearchHistory,
                             onKeepSearchHistoryChange = settings::setKeepSearchHistory,
                             storage = StorageSettingsState(storageUse, cacheLimit, wifiOnly, downloadLiked),

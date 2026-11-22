@@ -15,6 +15,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import app.plak.diagnostics.AppLog
+import app.plak.innertube.AudioQuality
 import app.plak.innertube.AudioStream
 import app.plak.playback.cache.AudioFileId
 import app.plak.playback.cache.IdentifiedDataSource
@@ -38,7 +39,8 @@ import java.io.InterruptedIOException
  * responses are throttled, and some clients' URLs reject large ranges).
  *
  * This is the network end of the playback chain; the caches above it (see
- * [app.plak.playback.cache.AudioCaches]) ask [openedFile] which file it serves.
+ * [app.plak.playback.cache.AudioCaches]) ask [openedFile] which file it serves. The quality
+ * comes with each open ([qualityOf]) and holds for the whole open, re-resolves included.
  */
 class YouTubeDataSource(
     private val innerTube: InnerTube,
@@ -64,6 +66,7 @@ class YouTubeDataSource(
     private var chunkRemaining = 0L
     private var transferStarted = false
     private var reResolved = false
+    private var quality = AudioQuality.HIGH
 
     override fun open(dataSpec: DataSpec): Long {
         this.dataSpec = dataSpec
@@ -74,10 +77,15 @@ class YouTubeDataSource(
                 PlaybackException.ERROR_CODE_IO_UNSPECIFIED, HttpDataSourceException.TYPE_OPEN,
             )
         videoId = id
+        quality = qualityOf(dataSpec)
         transferInitializing(dataSpec)
         val resolved = resolve(id, dataSpec)
         stream = resolved
-        AppLog.d(TAG, "open $id at byte ${dataSpec.position} (${resolved.clientName} itag ${resolved.itag}, ${resolved.contentLength} bytes)")
+        AppLog.d(
+            TAG,
+            "open $id at byte ${dataSpec.position} (${resolved.clientName} itag ${resolved.itag}, " +
+                "${resolved.contentLength} bytes, ${quality.label} quality)",
+        )
         if (dataSpec.position > resolved.contentLength) {
             throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
         }
@@ -152,7 +160,8 @@ class YouTubeDataSource(
             AppLog.i(TAG, "re-resolving $id")
             innerTube.invalidate(id)
             // The usual cause is an expired URL, so the same client may answer again with a
-            // fresh one; the resolver moves on to other clients by itself if it cannot.
+            // fresh one; the resolver moves on to other clients by itself if it cannot. Asked
+            // in the quality this open started with, so it picks the format being read.
             val fresh = resolve(id, spec)
             if (fresh.itag != current.itag || fresh.contentLength != current.contentLength) {
                 // Byte offsets only carry over to the very same file. Preparing the song again
@@ -221,7 +230,8 @@ class YouTubeDataSource(
         }
     }
 
-    private fun resolve(id: String, spec: DataSpec): AudioStream = resolveBlocking(innerTube, resolvedStreams, id, spec)
+    private fun resolve(id: String, spec: DataSpec): AudioStream =
+        resolveBlocking(innerTube, resolvedStreams, id, quality, spec)
 
     private fun rejectedError(code: Int, stream: AudioStream, spec: DataSpec, afterReResolve: Boolean) =
         HttpDataSourceException(
@@ -252,12 +262,18 @@ class YouTubeDataSource(
                 ?.lastPathSegment
                 ?.takeIf { VIDEO_ID.matches(it) }
 
+        /**
+         * The quality an open asks for: the [AudioQuality] the player's cache layer put in
+         * [DataSpec.customData]. Anything else, downloads included, gets [AudioQuality.HIGH].
+         */
+        fun qualityOf(spec: DataSpec): AudioQuality = spec.customData as? AudioQuality ?: AudioQuality.HIGH
+
         /** What the caches record about the file [stream] points at. */
         fun recordOf(stream: AudioStream) =
             SongRecord(AudioFileId(stream.itag, stream.contentLength), stream.loudnessDb)
 
         /**
-         * Resolves [id] on the calling (loader) thread and records the result in
+         * Resolves [id] in [quality] on the calling (loader) thread and records the result in
          * [resolvedStreams]. Failures become [HttpDataSourceException]s the player and
          * [RecoveryPolicy] understand; an interrupt becomes [InterruptedIOException].
          */
@@ -265,9 +281,10 @@ class YouTubeDataSource(
             innerTube: InnerTube,
             resolvedStreams: ResolvedStreams,
             id: String,
+            quality: AudioQuality,
             spec: DataSpec,
         ): AudioStream = try {
-            runBlocking { innerTube.resolveAudio(id, emptySet()) }.also(resolvedStreams::record)
+            runBlocking { innerTube.resolveAudio(id, emptySet(), quality) }.also(resolvedStreams::record)
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             throw InterruptedIOException("Interrupted while resolving $id")

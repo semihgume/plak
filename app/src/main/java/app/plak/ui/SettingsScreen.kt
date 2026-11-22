@@ -51,9 +51,11 @@ import app.plak.R
 import app.plak.diagnostics.BuildInfo
 import app.plak.diagnostics.LogEntry
 import app.plak.downloads.StorageUse
+import app.plak.innertube.AudioQuality
 import app.plak.innertube.SelfTest
 import app.plak.settings.AppLanguage
 import app.plak.settings.AppSettings
+import app.plak.settings.AudioQualitySettings
 import kotlinx.coroutines.launch
 
 /** What the Storage section shows. [use] is null until the first figures arrive. */
@@ -90,6 +92,9 @@ fun SettingsScreen(
     onSkipSilenceChange: (Boolean) -> Unit,
     /** The equalizer's row (see [EqualizerSettingsRow]), shown in the playback section. */
     equalizerRow: @Composable () -> Unit,
+    audioQuality: AudioQualitySettings,
+    onWifiAudioQualityChange: (AudioQuality) -> Unit,
+    onMobileAudioQualityChange: (AudioQuality) -> Unit,
     keepSearchHistory: Boolean,
     /** Turning it off deletes the kept searches. */
     onKeepSearchHistoryChange: (Boolean) -> Unit,
@@ -160,6 +165,7 @@ fun SettingsScreen(
                 )
             }
             item { equalizerRow() }
+            audioQualityItems(audioQuality, onWifiAudioQualityChange, onMobileAudioQualityChange)
 
             item { SectionHeader(stringResource(R.string.settings_search)) }
             item {

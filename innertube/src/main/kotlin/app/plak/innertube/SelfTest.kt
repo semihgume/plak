@@ -24,8 +24,8 @@ class SelfTest internal constructor(
     internal interface Probe {
         suspend fun visitorData(): String
         suspend fun search(query: String): List<Song>
-        /** Resolves [videoId] bypassing the cache. */
-        suspend fun resolveFresh(videoId: String): AudioStream
+        /** Resolves [videoId] in [quality] bypassing the cache. */
+        suspend fun resolveFresh(videoId: String, quality: AudioQuality): AudioStream
         suspend fun fetchRange(stream: AudioStream, first: Long, last: Long): RangeResult
     }
 
@@ -44,7 +44,8 @@ class SelfTest internal constructor(
     /** Raised inside a step when its answer arrived but is wrong. */
     private class CheckFailed(message: String) : Exception(message)
 
-    suspend fun run(onStep: (Result) -> Unit = {}): List<Result> {
+    /** Runs every step, resolving the audio in [quality]. */
+    suspend fun run(quality: AudioQuality = AudioQuality.HIGH, onStep: (Result) -> Unit = {}): List<Result> {
         val results = mutableListOf<Result>()
         fun record(result: Result) {
             results += result
@@ -72,10 +73,10 @@ class SelfTest internal constructor(
         })
         var stream: AudioStream? = null
         record(step(Step.RESOLVE) {
-            val s = probe.resolveFresh(VIDEO_ID)
+            val s = probe.resolveFresh(VIDEO_ID, quality)
             stream = s
             "${s.clientName} itag ${s.itag} ${s.mimeType}, ${s.bitrate / 1000} kbps, " +
-                "${s.contentLength} bytes, host ${Redaction.host(s.url)}"
+                "${s.contentLength} bytes, ${quality.label} quality, host ${Redaction.host(s.url)}"
         })
         val resolved = stream
         if (resolved == null) {

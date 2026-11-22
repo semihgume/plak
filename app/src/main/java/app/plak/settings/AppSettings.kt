@@ -2,9 +2,11 @@ package app.plak.settings
 
 import android.content.Context
 import androidx.core.content.edit
+import app.plak.innertube.AudioQuality
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** User settings, stored in SharedPreferences and exposed as flows so changes apply at once. */
 class AppSettings(context: Context) {
@@ -81,6 +83,27 @@ class AppSettings(context: Context) {
         skipSilenceState.value = enabled
     }
 
+    private val audioQualityState = MutableStateFlow(
+        AudioQualitySettings(wifi = readQuality(KEY_AUDIO_QUALITY_WIFI), mobile = readQuality(KEY_AUDIO_QUALITY_MOBILE)),
+    )
+
+    /** Audio quality on Wi-Fi and on mobile data; high on both by default. Applies from the next song. */
+    val audioQuality: StateFlow<AudioQualitySettings> = audioQualityState.asStateFlow()
+
+    fun setWifiAudioQuality(quality: AudioQuality) {
+        prefs.edit { putString(KEY_AUDIO_QUALITY_WIFI, quality.label) }
+        audioQualityState.update { it.copy(wifi = quality) }
+    }
+
+    fun setMobileAudioQuality(quality: AudioQuality) {
+        prefs.edit { putString(KEY_AUDIO_QUALITY_MOBILE, quality.label) }
+        audioQualityState.update { it.copy(mobile = quality) }
+    }
+
+    /** Anything but a stored "low" (nothing stored, or a value this version does not know) is high. */
+    private fun readQuality(key: String): AudioQuality =
+        if (prefs.getString(key, null) == AudioQuality.LOW.label) AudioQuality.LOW else AudioQuality.HIGH
+
     companion object {
         const val DEFAULT_CACHE_LIMIT_BYTES = 1024L * 1024 * 1024
         const val MIN_CACHE_LIMIT_BYTES = 100L * 1024 * 1024
@@ -96,5 +119,7 @@ class AppSettings(context: Context) {
         private const val KEY_DOWNLOAD_LIKED = "download_liked"
         private const val KEY_KEEP_SEARCH_HISTORY = "keep_search_history"
         private const val KEY_SKIP_SILENCE = "skip_silence"
+        private const val KEY_AUDIO_QUALITY_WIFI = "audio_quality_wifi"
+        private const val KEY_AUDIO_QUALITY_MOBILE = "audio_quality_mobile"
     }
 }

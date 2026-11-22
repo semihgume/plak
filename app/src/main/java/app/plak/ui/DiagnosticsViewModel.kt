@@ -20,6 +20,7 @@ import app.plak.diagnostics.SelfTestRun
 import app.plak.innertube.ClientProfile
 import app.plak.innertube.InnerTube
 import app.plak.innertube.SelfTest
+import app.plak.settings.AudioQualitySettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +39,8 @@ class DiagnosticsViewModel(
     private val log: EventLog,
     val buildInfo: BuildInfo,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val audioQuality: () -> AudioQualitySettings = { AudioQualitySettings.DEFAULT },
+    private val isMetered: () -> Boolean = { false },
 ) : ViewModel() {
     val entries: StateFlow<List<LogEntry>> = log.entries
     val lastError: StateFlow<LogEntry?> = log.lastError
@@ -50,7 +53,9 @@ class DiagnosticsViewModel(
         _selfTest.update { it.copy(running = true, results = emptyList()) }
         viewModelScope.launch {
             try {
-                val results = innerTube.runSelfTest { result ->
+                // The quality playback would ask for now, so the test covers what is in use.
+                val quality = audioQuality().wanted(isMetered())
+                val results = innerTube.runSelfTest(quality) { result ->
                     _selfTest.update { it.copy(results = it.results + result) }
                 }
                 _selfTest.update { it.copy(results = results, lastRun = SelfTestRun(clock(), results)) }
@@ -68,15 +73,25 @@ class DiagnosticsViewModel(
         selfTest = _selfTest.value.lastRun,
         entries = entries.value,
         nowMs = clock(),
+        audioQuality = describeAudioQuality(audioQuality(), isMetered()),
     )
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as PlakApp
-                DiagnosticsViewModel(app.container.innerTube, AppLog.events, readBuildInfo(app))
+                val container = app.container
+                DiagnosticsViewModel(
+                    container.innerTube, AppLog.events, readBuildInfo(app),
+                    audioQuality = { container.settings.audioQuality.value },
+                    isMetered = container.meteredNetwork::isMetered,
+                )
             }
         }
+
+        /** E.g. `Wi-Fi high, mobile data low; now low (mobile data)`. */
+        fun describeAudioQuality(settings: AudioQualitySettings, metered: Boolean): String =
+            "${settings.describe()}; now ${settings.wanted(metered).label} (${if (metered) "mobile data" else "Wi-Fi"})"
 
         fun readBuildInfo(context: Context): BuildInfo {
             val pm = context.packageManager

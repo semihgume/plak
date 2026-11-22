@@ -343,6 +343,15 @@
     <string name="clear_cache_title">Clear the cache?</string>
     <string name="clear_cache_text">Songs you played recently will load from the network again. Downloads stay.</string>
 
+    <!-- Audio quality -->
+    <string name="audio_quality_wifi">Audio quality on Wi-Fi</string>
+    <string name="audio_quality_mobile">Audio quality on mobile data</string>
+    <string name="audio_quality_high">High</string>
+    <string name="audio_quality_low">Low</string>
+    <string name="audio_quality_high_summary">Best sound, about 1 MB per minute</string>
+    <string name="audio_quality_low_summary">About half the data, about 0.5 MB per minute</string>
+    <string name="audio_quality_hint">A change applies from the next song. Downloads are always high quality, and songs already on the phone play as they are.</string>
+
     <!-- Download notification -->
     <string name="download_channel_name">Song downloads</string>
     <string name="download_notification_downloading">Downloading songs</string>

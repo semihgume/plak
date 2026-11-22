@@ -13,7 +13,9 @@ import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import app.plak.diagnostics.AppLog
+import app.plak.innertube.AudioQuality
 import app.plak.playback.YouTubeDataSource
+import app.plak.settings.AudioQualitySettings
 import java.io.IOException
 import java.io.InterruptedIOException
 
@@ -30,6 +32,10 @@ import java.io.InterruptedIOException
  * - without a network answer, what is cached is served and the rest fails as before.
  * Every open after the first must serve the file the first one served, and a discard by
  * anyone else during a read ends it ([StreamChangedException]; the player prepares again).
+ *
+ * Which quality the network is asked for is decided once per open by [QualityPlanner] and
+ * travels down to the network source as the [DataSpec.customData] (an [AudioQuality]), so the
+ * network end resolves exactly what this open resolved.
  */
 class SongDataSource(private val caches: AudioCaches) : DataSource {
     private val identity = ReadIdentity()
@@ -87,11 +93,18 @@ class SongDataSource(private val caches: AudioCaches) : DataSource {
         val download = downloadCache?.let { caches.guard.entry(it, key) } ?: ReadPlanner.Entry.EMPTY
         val playback = playbackCache?.let { caches.guard.entry(it, key) } ?: ReadPlanner.Entry.EMPTY
 
+        val settings = caches.audioQualitySettings
+        val metered = !settings.isUniform && caches.isMetered()
+        val choice = QualityPlanner.choose(
+            settings, metered, identity.servedQuality,
+            listOfNotNull(onDisk(download, downloadCache, key), onDisk(playback, playbackCache, key)),
+        )
+
         var resolved: SongRecord? = null
         var resolveError: IOException? = null
         if (ReadPlanner.needsResolve(download, playback)) {
             try {
-                resolved = caches.resolve(videoId, dataSpec)
+                resolved = caches.resolve(videoId, choice.quality, dataSpec)
             } catch (e: InterruptedIOException) {
                 throw e
             } catch (e: IOException) {
@@ -123,10 +136,31 @@ class SongDataSource(private val caches: AudioCaches) : DataSource {
         downloadEpoch = downloadCache?.let { caches.guard.epoch(it, key) } ?: 0L
         val source = if (watchDownloadEpoch) downloadLayer!! else playbackLayer
         current = source
-        val length = source.open(dataSpec)
+        val length = source.open(dataSpec.buildUpon().setCustomData(choice.quality).build())
         if (identity.served == null) identity.served = plan.expected
-        log(videoId, plan, download, playback, dataSpec.position)
+        // Also when the network end set [ReadIdentity.served] during the open: it resolved this quality.
+        if (identity.served != null && identity.servedQuality == null) identity.servedQuality = choice.quality
+        log(videoId, plan, download, playback, dataSpec.position, quality(settings, metered, choice))
         return length
+    }
+
+    /** The file [entry] holds bytes of, with how many, or null if it holds none (or no trusted record). */
+    private fun onDisk(entry: ReadPlanner.Entry, cache: Cache?, key: String): QualityPlanner.OnDisk? {
+        val file = entry.file ?: return null
+        if (!entry.hasData || cache == null) return null
+        return QualityPlanner.OnDisk(file, cache.getCachedBytes(key, 0, file.contentLength))
+    }
+
+    /** For the log: nothing while the setting is high everywhere (as before it existed). */
+    private fun quality(settings: AudioQualitySettings, metered: Boolean, choice: QualityPlanner.Choice): String {
+        if (settings == AudioQualitySettings.DEFAULT && choice.quality == AudioQuality.HIGH) return ""
+        val why = when {
+            choice.reason != QualityPlanner.Reason.SETTING -> choice.reason.text
+            settings.isUniform -> "setting: ${settings.describe()}"
+            metered -> "mobile data"
+            else -> "Wi-Fi"
+        }
+        return "; ${choice.quality.label} quality ($why)"
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -169,7 +203,14 @@ class SongDataSource(private val caches: AudioCaches) : DataSource {
         (plan.useDownloadCache && downloadCache?.isCached(key, position, 1) == true) ||
             playbackCache?.isCached(key, position, 1) == true
 
-    private fun log(videoId: String, plan: ReadPlanner.Plan.Read, download: ReadPlanner.Entry, playback: ReadPlanner.Entry, position: Long) {
+    private fun log(
+        videoId: String,
+        plan: ReadPlanner.Plan.Read,
+        download: ReadPlanner.Entry,
+        playback: ReadPlanner.Entry,
+        position: Long,
+        quality: String,
+    ) {
         opens++
         val where = when (plan.source) {
             ReadPlanner.Source.DOWNLOAD_CACHE -> "from the download cache"
@@ -177,7 +218,7 @@ class SongDataSource(private val caches: AudioCaches) : DataSource {
             ReadPlanner.Source.NETWORK -> "from the network" + partly(plan, download, playback)
             ReadPlanner.Source.CACHE_ONLY_OFFLINE -> "from the cache only, no network answer" + partly(plan, download, playback)
         }
-        val message = "$videoId: serving $where at byte $position"
+        val message = "$videoId: serving $where at byte $position$quality"
         if (opens == 1) AppLog.i(TAG, message) else AppLog.d(TAG, message)
     }
 

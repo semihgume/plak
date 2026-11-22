@@ -30,10 +30,13 @@ class SelfTestTest {
         val songs: List<Song>,
     ) : SelfTest.Probe {
         val ranges = mutableListOf<LongRange>()
+        val qualities = mutableListOf<AudioQuality>()
         override suspend fun visitorData() = "CgtabcdefghijklmnopqrstuvwxyzAB"
         override suspend fun search(query: String) = songs
-        override suspend fun resolveFresh(videoId: String) =
-            resolved ?: throw UnplayableException("LOGIN_REQUIRED", "Sign in to confirm")
+        override suspend fun resolveFresh(videoId: String, quality: AudioQuality): AudioStream {
+            qualities += quality
+            return resolved ?: throw UnplayableException("LOGIN_REQUIRED", "Sign in to confirm")
+        }
         override suspend fun fetchRange(stream: AudioStream, first: Long, last: Long): RangeResult {
             ranges += first..last
             return answer(first, last)
@@ -63,6 +66,15 @@ class SelfTestTest {
         assertEquals(results, seen)
         assertEquals(listOf(0L..65_535L, (3_000_000L - 65_536)..2_999_999L), probe.ranges)
         assertEquals(5L, results.first().durationMs)
+    }
+
+    @Test
+    fun `resolves in the quality asked for and names it`() = runTest {
+        val probe = FakeProbe(stream(), listOf(song))
+        assertTrue(selfTest(probe).run()[2].detail.contains("high quality"))
+        val low = selfTest(probe).run(AudioQuality.LOW)[2]
+        assertEquals(listOf(AudioQuality.HIGH, AudioQuality.LOW), probe.qualities)
+        assertTrue(low.detail, low.detail.contains("low quality"))
     }
 
     @Test

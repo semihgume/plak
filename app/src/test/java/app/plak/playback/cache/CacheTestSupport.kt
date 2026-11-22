@@ -12,7 +12,9 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
+import app.plak.innertube.AudioQuality
 import app.plak.playback.YouTubeDataSource
+import app.plak.settings.AudioQualitySettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,14 +35,23 @@ private fun byteAt(file: AudioFileId, position: Long): Byte =
     ((position * 31 + file.itag * 7 + file.contentLength) % 251).toByte()
 
 /**
- * A fake YouTube: serves, per video id, whatever file [files] says right now. Counts resolutions
- * and opens; [offline] makes both fail like a dead network.
+ * A fake YouTube: serves, per video id, whatever file [files] (high quality) or [lowFiles] (low
+ * quality; falls back to [files] like the real resolver) says right now. Counts resolutions and
+ * opens and records the quality each asked for; [offline] makes both fail like a dead network.
  */
 internal class FakeNetwork {
     val files = ConcurrentHashMap<String, SongRecord>()
+    val lowFiles = ConcurrentHashMap<String, SongRecord>()
     val resolves = AtomicInteger()
     val opens = AtomicInteger()
     val bytesServed = AtomicInteger()
+
+    /** The quality of every resolution and every network open, in order. */
+    val resolvedQualities = java.util.concurrent.CopyOnWriteArrayList<AudioQuality>()
+    val openedQualities = java.util.concurrent.CopyOnWriteArrayList<AudioQuality>()
+
+    private fun fileFor(videoId: String, quality: AudioQuality): SongRecord? =
+        (if (quality == AudioQuality.LOW) lowFiles[videoId] else null) ?: files[videoId]
 
     @Volatile var offline = false
 
@@ -50,10 +61,11 @@ internal class FakeNetwork {
     /** Fails reads at this absolute position (simulates a dropped connection), once. */
     @Volatile var failReadAt: Long? = null
 
-    val resolver = SongResolver { videoId, spec ->
+    val resolver = SongResolver { videoId, quality, spec ->
         resolves.incrementAndGet()
+        resolvedQualities += quality
         if (offline) throw networkError(spec)
-        files[videoId] ?: throw HttpDataSourceException(
+        fileFor(videoId, quality) ?: throw HttpDataSourceException(
             "unknown $videoId", spec, PlaybackException.ERROR_CODE_IO_UNSPECIFIED, HttpDataSourceException.TYPE_OPEN,
         )
     }
@@ -78,7 +90,9 @@ internal class FakeNetwork {
             if (offline) throw networkError(dataSpec)
             refusals[id]?.let { throw it }
             opens.incrementAndGet()
-            val record = files.getValue(id)
+            val quality = YouTubeDataSource.qualityOf(dataSpec)
+            openedQualities += quality
+            val record = fileFor(id, quality) ?: error("unknown $id")
             file = record
             val length = record.file.contentLength
             check(dataSpec.position <= length) { "position ${dataSpec.position} beyond $length" }
@@ -129,6 +143,10 @@ internal class TestCaches(
     val dir: File = Files.createTempDirectory("plak-cache").toFile(),
 ) {
     val limit = MutableStateFlow(limitBytes)
+    val quality = MutableStateFlow(AudioQualitySettings.DEFAULT)
+
+    /** Whether the phone is "on mobile data". */
+    @Volatile var metered = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val database = StandaloneDatabaseProvider(RuntimeEnvironment.getApplication())
     val caches = AudioCaches(
@@ -137,6 +155,8 @@ internal class TestCaches(
         cacheLimitBytes = limit,
         networkSourceFactory = network.sourceFactory,
         resolver = network.resolver,
+        audioQuality = quality,
+        isMeteredNetwork = { metered },
         scope = scope,
     )
 

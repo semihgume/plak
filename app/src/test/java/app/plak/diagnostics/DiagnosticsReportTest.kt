@@ -66,6 +66,19 @@ class DiagnosticsReportTest {
     }
 
     @Test
+    fun `audio quality follows the playback identities when given`() {
+        val report = DiagnosticsReport.format(
+            info, null, null, emptyList(), nowMs = t0,
+            audioQuality = "Wi-Fi high, mobile data low; now low (mobile data)",
+        )
+        assertTrue(
+            report,
+            report.contains("Playback identities: VISIONOS 1.02\nAudio quality: Wi-Fi high, mobile data low; now low (mobile data)\n"),
+        )
+        assertFalse(DiagnosticsReport.format(info, null, null, emptyList(), nowMs = t0).contains("Audio quality"))
+    }
+
+    @Test
     fun `report without self-test or errors`() {
         val report = DiagnosticsReport.format(info, null, null, emptyList(), nowMs = t0)
         assertTrue(report.contains("Last error: none\n"))

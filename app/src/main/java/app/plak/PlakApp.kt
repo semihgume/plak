@@ -18,6 +18,7 @@ import app.plak.library.LibraryRepository
 import app.plak.library.ListeningStats
 import app.plak.library.PlakDatabase
 import app.plak.playback.EqualizerStore
+import app.plak.playback.MeteredNetwork
 import app.plak.playback.ResolvedStreams
 import app.plak.playback.SleepTimer
 import app.plak.playback.SongPlayedListener
@@ -92,14 +93,19 @@ class AppContainer(context: Context) {
     /** Media3's own database (cache indexes, the download index); one per process. */
     private val media3Database = StandaloneDatabaseProvider(context)
 
+    /** Whether the phone is on mobile data now, for the audio quality setting. */
+    val meteredNetwork = MeteredNetwork(context)
+
     val audioCaches: AudioCaches = AudioCaches(
         rootDir = File(context.filesDir, "audio"),
         databaseProvider = media3Database,
         cacheLimitBytes = settings.cacheLimitBytes,
         networkSourceFactory = YouTubeDataSource.Factory(innerTube, httpClient, resolvedStreams),
-        resolver = { videoId, spec ->
-            YouTubeDataSource.recordOf(YouTubeDataSource.resolveBlocking(innerTube, resolvedStreams, videoId, spec))
+        resolver = { videoId, quality, spec ->
+            YouTubeDataSource.recordOf(YouTubeDataSource.resolveBlocking(innerTube, resolvedStreams, videoId, quality, spec))
         },
+        audioQuality = settings.audioQuality,
+        isMeteredNetwork = meteredNetwork::isMetered,
         scope = scope,
     ).also { it.start() }
 

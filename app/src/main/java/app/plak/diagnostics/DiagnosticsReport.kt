@@ -35,6 +35,8 @@ object DiagnosticsReport {
         selfTest: SelfTestRun?,
         entries: List<LogEntry>,
         nowMs: Long,
+        /** The audio quality setting and what it means right now; left out when null. */
+        audioQuality: String? = null,
     ): String = buildString {
         appendLine("Plak diagnostics report")
         appendLine("Generated: ${time(nowMs)} UTC")
@@ -43,6 +45,7 @@ object DiagnosticsReport {
         appendLine("Android: ${info.androidRelease} (SDK ${info.sdkInt})")
         appendLine("Device: ${info.manufacturer} ${info.model}")
         appendLine("Playback identities: ${info.playbackIdentities.joinToString(", ").ifEmpty { "none" }}")
+        if (audioQuality != null) appendLine("Audio quality: $audioQuality")
         appendLine("Last error: ${lastError?.let { "${time(it.timeMs)} ${it.tag}: ${Redaction.scrub(it.message)}" } ?: "none"}")
         appendLine()
         if (selfTest == null) {
