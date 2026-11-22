@@ -7,117 +7,120 @@ import app.plak.sorting.PlaylistSortKey
 import app.plak.sorting.SongListId
 import app.plak.sorting.SongSort
 import app.plak.sorting.SongSortKey
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import org.junit.After
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
 
+/**
+ * Runs on the test scheduler: one thread and virtual time, so every flow has subscribed before a
+ * test changes anything (a value set before that would be taken as the state the car already
+ * loaded and skipped), and the coalescing delay passes exactly when a test lets it.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
 class BrowseChangeNotifierTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     private val recent = MutableStateFlow(listOf(testSong(1)))
     private val liked = MutableStateFlow(emptyList<Song>())
     private val playlists = MutableStateFlow(listOf(summary(7, 1)))
     private val downloaded = MutableStateFlow(listOf(testSong(5)))
-    private val songSorts = ConcurrentHashMap<SongListId, MutableStateFlow<SongSort>>()
+    private val songSorts = HashMap<SongListId, MutableStateFlow<SongSort>>()
     private val playlistOrder = MutableStateFlow(PlaylistSort.DEFAULT)
-    private val notified = Collections.synchronizedList(mutableListOf<Pair<String, Int>>())
-    private val notifier = BrowseChangeNotifier(
-        scope, recent, liked, playlists, downloaded,
-        songSort = ::sortOf,
-        playlistSort = playlistOrder,
-        delayMs = 100,
-    ) { id, count ->
-        notified += id to count
-    }
+    private val notified = mutableListOf<Pair<String, Int>>()
 
-    private fun sortOf(list: SongListId): MutableStateFlow<SongSort> = songSorts.computeIfAbsent(list) { MutableStateFlow(it.default) }
+    private fun sortOf(list: SongListId): MutableStateFlow<SongSort> = songSorts.getOrPut(list) { MutableStateFlow(list.default) }
 
     private fun summary(id: Long, count: Int) = PlaylistSummary(id, "P$id", count, emptyList(), 0L, 0L)
 
-    @After
-    fun tearDown() = scope.cancel()
+    /** Starts a notifier in the test's background scope and lets every flow subscribe. */
+    private fun notifierTest(body: suspend TestScope.() -> Unit) = runTest {
+        BrowseChangeNotifier(
+            backgroundScope, recent, liked, playlists, downloaded,
+            songSort = ::sortOf,
+            playlistSort = playlistOrder,
+            delayMs = DELAY_MS,
+        ) { id, count ->
+            notified += id to count
+        }.start()
+        runCurrent()
+        body()
+    }
 
-    private fun awaitNotified(count: Int) = runBlocking {
-        withTimeout(3_000) { while (notified.size < count) delay(10) }
-        delay(250)
+    /**
+     * Lets the changes made so far go out: the coalescing delay passes and everything due runs.
+     * (`advanceUntilIdle` would not do: it stops once only background work is left.)
+     */
+    private fun TestScope.settle() {
+        advanceTimeBy(DELAY_MS)
+        runCurrent()
     }
 
     @Test
-    fun initialValuesAreNotNotified() = runBlocking {
-        notifier.start()
-        delay(300)
-        assertEquals(emptyList<Pair<String, Int>>(), notified.toList())
+    fun initialValuesAreNotNotified() = notifierTest {
+        settle()
+        assertEquals(emptyList<Pair<String, Int>>(), notified)
     }
 
     @Test
-    fun changesAreCoalescedPerFolder() {
-        notifier.start()
-        runBlocking { delay(50) }
+    fun changesAreCoalescedPerFolder() = notifierTest {
         recent.value = listOf(testSong(1), testSong(2))
+        runCurrent()
         recent.value = listOf(testSong(1), testSong(2), testSong(3))
+        runCurrent()
         liked.value = listOf(testSong(4))
-        awaitNotified(2)
-        assertEquals(listOf(BrowseId.Recent.id to 3, BrowseId.Liked.id to 1), notified.toList())
+        runCurrent()
+        // Each change has been seen, and nothing goes out before the delay has passed.
+        advanceTimeBy(DELAY_MS - 1)
+        assertEquals(emptyList<Pair<String, Int>>(), notified)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf(BrowseId.Recent.id to 3, BrowseId.Liked.id to 1), notified)
     }
 
     @Test
-    fun playlistChangesNotifyTheFolderAndEachPlaylistIncludingRemovedOnes() {
-        notifier.start()
-        runBlocking { delay(50) }
+    fun playlistChangesNotifyTheFolderAndEachPlaylistIncludingRemovedOnes() = notifierTest {
         playlists.value = listOf(summary(8, 2))
-        awaitNotified(3)
+        settle()
         // The Playlists folder holds the recently played tile and one playlist.
         assertEquals(
-            setOf(BrowseId.Playlists.id to 2, BrowseId.Playlist(7).id to 0, BrowseId.Playlist(8).id to 2),
-            notified.toSet(),
+            listOf(BrowseId.Playlists.id to 2, BrowseId.Playlist(7).id to 0, BrowseId.Playlist(8).id to 2),
+            notified,
         )
     }
 
     @Test
-    fun historyChangesNotifyOnlyTheRecentlyPlayedFolder() {
-        notifier.start()
-        runBlocking { delay(50) }
+    fun historyChangesNotifyOnlyTheRecentlyPlayedFolder() = notifierTest {
         recent.value = listOf(testSong(1), testSong(2))
-        awaitNotified(1)
+        settle()
         recent.value = emptyList()
-        awaitNotified(2)
-        assertEquals(listOf(BrowseId.Recent.id to 2, BrowseId.Recent.id to 0), notified.toList())
+        settle()
+        assertEquals(listOf(BrowseId.Recent.id to 2, BrowseId.Recent.id to 0), notified)
     }
 
     @Test
-    fun finishedOrRemovedDownloadsNotifyTheDownloadsFolder() {
-        notifier.start()
-        runBlocking { delay(50) }
+    fun finishedOrRemovedDownloadsNotifyTheDownloadsFolder() = notifierTest {
         downloaded.value = listOf(testSong(5), testSong(6))
-        awaitNotified(1)
+        settle()
         downloaded.value = emptyList()
-        awaitNotified(2)
-        assertEquals(listOf(BrowseId.Downloads.id to 2, BrowseId.Downloads.id to 0), notified.toList())
+        settle()
+        assertEquals(listOf(BrowseId.Downloads.id to 2, BrowseId.Downloads.id to 0), notified)
     }
 
     @Test
-    fun aNewOrderReloadsOnlyThatFolder() {
-        notifier.start()
-        runBlocking { delay(50) }
+    fun aNewOrderReloadsOnlyThatFolder() = notifierTest {
         sortOf(SongListId.Liked).value = SongSort(SongSortKey.TITLE)
-        awaitNotified(1)
+        settle()
         sortOf(SongListId.Playlist(7)).value = SongSort(SongSortKey.TITLE)
-        awaitNotified(2)
+        settle()
         playlistOrder.value = PlaylistSort(PlaylistSortKey.NAME)
-        awaitNotified(3)
+        settle()
         sortOf(SongListId.Downloads).value = SongSort(SongSortKey.SIZE)
-        awaitNotified(4)
+        settle()
         sortOf(SongListId.Recent).value = SongSort(SongSortKey.PLAY_COUNT)
-        awaitNotified(5)
+        settle()
         assertEquals(
             listOf(
                 BrowseId.Liked.id to 0,
@@ -126,19 +129,22 @@ class BrowseChangeNotifierTest {
                 BrowseId.Downloads.id to 1,
                 BrowseId.Recent.id to 1,
             ),
-            notified.toList(),
+            notified,
         )
     }
 
     @Test
-    fun theOrderOfAPlaylistCreatedLaterIsWatchedToo() {
-        notifier.start()
-        runBlocking { delay(50) }
+    fun theOrderOfAPlaylistCreatedLaterIsWatchedToo() = notifierTest {
         playlists.value = listOf(summary(7, 1), summary(8, 3))
-        awaitNotified(3)
+        settle()
+        assertEquals(3, notified.size)
         notified.clear()
         sortOf(SongListId.Playlist(8)).value = SongSort(SongSortKey.ADDED, descending = false)
-        awaitNotified(1)
-        assertEquals(listOf(BrowseId.Playlist(8).id to 3), notified.toList())
+        settle()
+        assertEquals(listOf(BrowseId.Playlist(8).id to 3), notified)
+    }
+
+    private companion object {
+        const val DELAY_MS = 100L
     }
 }
