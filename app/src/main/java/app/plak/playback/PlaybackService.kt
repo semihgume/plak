@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import app.plak.PlakApp
+import app.plak.artwork.OfflineBitmapLoader
 import app.plak.auto.AutoSupport
 import app.plak.diagnostics.AppLog
 import app.plak.ui.MainActivity
@@ -103,6 +104,8 @@ class PlaybackService : MediaLibraryService() {
         auto = autoSupport
         session = MediaLibrarySession.Builder(this, autoSupport.player, autoSupport.callback)
             .setSessionActivity(openApp)
+            // Downloaded songs' covers come from the phone (notification, lock screen, car).
+            .setBitmapLoader(OfflineBitmapLoader(this, container.offlineArtwork))
             .build()
             .also { autoSupport.attach(it) }
         // The home-screen widget follows this player while the service runs (no-op without a widget).

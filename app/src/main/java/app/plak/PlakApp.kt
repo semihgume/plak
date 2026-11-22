@@ -7,6 +7,9 @@ import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
+import app.plak.artwork.ImageDownload
+import app.plak.artwork.OfflineArtwork
+import app.plak.artwork.OfflineArtworkInterceptor
 import app.plak.catalog.SavedCopies
 import app.plak.catalog.SavedCopyStore
 import app.plak.diagnostics.AppLog
@@ -121,6 +124,19 @@ class AppContainer(context: Context) {
     val libraryBackup: LibraryBackup by lazy { LibraryBackup(database) }
 
     /**
+     * The artwork of downloaded songs, kept in `files/artwork/`; the download engine says which.
+     * Fetched under the same network requirement as the audio downloads.
+     */
+    val offlineArtwork: OfflineArtwork = OfflineArtwork(
+        dir = File(context.filesDir, OfflineArtwork.DIR),
+        scope = scope,
+        mayFetch = {
+            DownloadEngine.requirementsFor(settings.downloadOnWifiOnly.value).getNotMetRequirements(context) == 0
+        },
+        fetch = { url -> ImageDownload.fetch(httpClient, url) },
+    ).also { it.start() }
+
+    /**
      * The download engine: keeps pinned, pinned-playlist and (optionally) liked songs on the
      * phone. Created on the main thread; it reconciles with the library in the background.
      */
@@ -131,6 +147,7 @@ class AppContainer(context: Context) {
         caches = audioCaches,
         databaseProvider = media3Database,
         scope = scope,
+        artwork = offlineArtwork,
     ).also { it.start() }
 
     /** Submitted searches, kept on the phone while the setting allows it. */
@@ -195,6 +212,9 @@ class PlakApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.httpClient })) }
+            .components {
+                add(OfflineArtworkInterceptor { container.offlineArtwork })
+                add(OkHttpNetworkFetcherFactory(callFactory = { container.httpClient }))
+            }
             .build()
 }

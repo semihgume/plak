@@ -5,9 +5,10 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import app.plak.artwork.ImageDownload
+import app.plak.artwork.OfflineArtwork
 import app.plak.diagnostics.AppLog
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -17,7 +18,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Serves browse artwork to Android Auto from `content://` URIs made by [ArtworkUris]: the image
- * is downloaded once into the app's cache and served from there. Read-only; exported because
+ * is downloaded once into the app's cache and served from there; the kept artwork of downloaded
+ * songs ([OfflineArtwork]) is served directly, without a network. Read-only; exported because
  * the car app reads it from its own process. Runs on binder threads, never the main thread.
  *
  * Deliberately independent of [app.plak.PlakApp]'s container: a provider can receive calls
@@ -30,14 +32,24 @@ class ArtworkProvider : ContentProvider() {
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS)
             .build()
-        ArtworkCache(File(requireNotNull(context).cacheDir, "car-artwork")) { url -> download(client, url) }
+        ArtworkCache(File(requireNotNull(context).cacheDir, "car-artwork")) { url -> ImageDownload.fetch(client, url) }
     }
+
+    /** The kept artwork of downloaded songs, looked at first so the car shows it without a network. */
+    private val keptDir by lazy { File(requireNotNull(context).filesDir, OfflineArtwork.DIR) }
 
     override fun onCreate(): Boolean = true
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw SecurityException("Artwork is read-only")
         val url = ArtworkUris.sourceUrl(uri.pathSegments) ?: throw FileNotFoundException("Not an artwork URI")
+        OfflineArtwork.storedFile(keptDir, url)?.let { kept ->
+            try {
+                return ParcelFileDescriptor.open(kept, ParcelFileDescriptor.MODE_READ_ONLY)
+            } catch (_: FileNotFoundException) {
+                // Deleted just now (its song is no longer kept); fall back to the cache.
+            }
+        }
         val file = try {
             cache.get(url)
         } catch (e: IOException) {
@@ -56,31 +68,6 @@ class ArtworkProvider : ContentProvider() {
 
     private companion object {
         const val TAG = "artwork"
-
-        fun download(client: OkHttpClient, url: String): ByteArray {
-            val request = Request.Builder().url(url).build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                val body = response.body
-                val declared = body.contentLength()
-                if (declared > ArtworkCache.MAX_IMAGE_BYTES) throw IOException("image too large ($declared bytes)")
-                val bytes = body.byteStream().use { it.readNBytesCompat(ArtworkCache.MAX_IMAGE_BYTES + 1) }
-                if (bytes.size > ArtworkCache.MAX_IMAGE_BYTES) throw IOException("image too large")
-                if (bytes.isEmpty()) throw IOException("empty image")
-                return bytes
-            }
-        }
-
-        private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
-            val out = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(16 * 1024)
-            while (out.size() < limit) {
-                val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
-                if (n < 0) break
-                out.write(buffer, 0, n)
-            }
-            return out.toByteArray()
-        }
     }
 }
 
@@ -141,7 +128,6 @@ class ArtworkCache(
     }
 
     companion object {
-        const val MAX_IMAGE_BYTES = 2 * 1024 * 1024
         const val MAX_CACHE_BYTES = 20L * 1024 * 1024
 
         fun key(url: String): String =

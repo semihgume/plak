@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.offline.Downloader
 import androidx.media3.exoplayer.offline.ProgressiveDownloader
 import androidx.media3.exoplayer.scheduler.Requirements
+import app.plak.artwork.OfflineArtwork
 import app.plak.diagnostics.AppLog
 import app.plak.innertube.Song
 import app.plak.library.LibraryRepository
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -69,6 +71,9 @@ import java.util.concurrent.ConcurrentHashMap
  *   which survives a process death and is resumed at the next start.
  * - **Deletion**: removing a Media3 download deletes its bytes through
  *   [AudioCaches.removeDownload]; bytes no download owns are deleted by [reconcile].
+ * - **Artwork**: each [reconcile] also tells [artwork] the thumbnails of the wanted songs, which
+ *   it keeps on the phone (and deletes when no wanted song uses them) on its own, after the audio
+ *   plan is carried out, so artwork never holds the audio back. It counts in [storage].
  *
  * Create on the main thread; the Media3 manager and [model] are used on the main thread only.
  */
@@ -81,6 +86,7 @@ class DownloadEngine(
     private val scope: CoroutineScope,
     private val retryPolicy: RetryPolicy = RetryPolicy(),
     private val clock: () -> Long = System::currentTimeMillis,
+    private val artwork: OfflineArtwork? = null,
 ) : Downloads {
     private val main = Dispatchers.Main.immediate
 
@@ -131,6 +137,7 @@ class DownloadEngine(
             settings.downloadOnWifiOnly.drop(1).collect { wifiOnly ->
                 manager.requirements = requirementsFor(wifiOnly)
                 AppLog.i(TAG, "downloads now use ${networkName(wifiOnly)}")
+                artwork?.retry()
             }
         }
         scope.launch {
@@ -222,11 +229,13 @@ class DownloadEngine(
         reconcile("remove all")
     }
 
+    /** Downloads include the kept artwork. */
     override val storage: Flow<StorageUse> = combine(
         caches.downloadCacheBytes,
+        artwork?.bytes ?: flowOf(0L),
         caches.playbackCacheBytes,
         settings.cacheLimitBytes,
-    ) { downloads, cache, limit -> StorageUse(downloads, cache, limit) }.distinctUntilChanged()
+    ) { downloads, artworkBytes, cache, limit -> StorageUse(downloads + artworkBytes, cache, limit) }.distinctUntilChanged()
 
     override suspend fun clearCache() = withContext(Dispatchers.IO) { caches.clearPlaybackCache() }
 
@@ -287,6 +296,25 @@ class DownloadEngine(
                     if (stillOrphan) caches.removeDownload(id)
                 }
             }
+        }
+        keepArtwork(wanted)
+    }
+
+    /**
+     * Tells [artwork] the thumbnails of [wanted]: the library's and the one recorded with the
+     * download (they can differ when the library's copy was updated later; both are kept so the
+     * song's cover is found whichever list shows it). Never fails the reconciliation.
+     */
+    private suspend fun keepArtwork(wanted: Set<String>) {
+        val store = artwork ?: return
+        try {
+            val recorded = withContext(main) { wanted.mapNotNull { id -> model[id]?.let { dataOf(it.request).thumbnailUrl } } }
+            val current = library.getSongs(wanted).values.map { it.thumbnailUrl }
+            store.keep(current + recorded)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.e(TAG, "could not work out the artwork to keep", e)
         }
     }
 
@@ -352,6 +380,10 @@ class DownloadEngine(
             attempts.remove(id)
             decoded.remove(id)
             publish()
+        }
+
+        override fun onRequirementsStateChanged(downloadManager: DownloadManager, requirements: Requirements, notMetRequirements: Int) {
+            if (notMetRequirements == 0) artwork?.retry()
         }
 
         override fun onWaitingForRequirementsChanged(downloadManager: DownloadManager, waitingForRequirements: Boolean) {

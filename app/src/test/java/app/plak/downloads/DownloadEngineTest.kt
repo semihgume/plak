@@ -15,6 +15,8 @@ import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.scheduler.Requirements
+import app.plak.artwork.ArtworkPlanner
+import app.plak.artwork.OfflineArtwork
 import app.plak.innertube.Song
 import app.plak.innertube.UnplayableException
 import app.plak.library.LibraryRepository
@@ -41,13 +43,19 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import java.io.File
+import java.io.IOException
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The engine end to end on the JVM: a real Media3 DownloadManager, real caches on disk, the
@@ -76,6 +84,12 @@ class DownloadEngineTest {
 
     private fun song(id: String) = Song(id, "Title $id", "Artist", null, "3:00", null)
 
+    @get:Rule
+    val tmp = TemporaryFolder()
+    private val artworkFetches = ConcurrentHashMap<String, AtomicInteger>()
+    private val artworkFailing = ConcurrentHashMap.newKeySet<String>()
+    private lateinit var artwork: OfflineArtwork
+
     @Before
     fun setUp() {
         // A validated network, as Media3's network requirement checks it.
@@ -94,6 +108,7 @@ class DownloadEngineTest {
         net.files[a] = fileA
         net.files[b] = fileB
         net.files[c] = fileC
+        artwork = newArtwork()
         engine = newEngine()
     }
 
@@ -106,7 +121,20 @@ class DownloadEngineTest {
         media3Db.close()
     }
 
-    private fun newEngine() = DownloadEngine(context, repo, settings, t.caches, media3Db, scope, fast).also { it.start() }
+    private fun newEngine() =
+        DownloadEngine(context, repo, settings, t.caches, media3Db, scope, fast, artwork = artwork).also { it.start() }
+
+    private fun newArtwork() = OfflineArtwork(
+        dir = File(tmp.root, "artwork"),
+        scope = scope,
+        mayFetch = { true },
+        fetch = { url ->
+            artworkFetches.getOrPut(url) { AtomicInteger() }.incrementAndGet()
+            if (url in artworkFailing) throw IOException("HTTP 500")
+            "image:$url".toByteArray()
+        },
+        retryDelaysMs = listOf(200L),
+    ).also { it.start() }
 
     /** Runs the main looper (advancing its clock) until [condition] holds. */
     private fun waitUntil(what: String, timeoutMs: Long = 20_000, condition: () -> Boolean) {
@@ -281,5 +309,38 @@ class DownloadEngineTest {
         assertTrue(listed.all { it.state.status == DownloadStatus.DOWNLOADED })
         assertEquals(listOf(b, a), run { engine.getDownloadedSongs() }.map { it.videoId })
         assertEquals(2, engine.manager.downloadIndex.getDownloads(Download.STATE_COMPLETED).use { it.count })
+    }
+
+    @Test
+    fun keptSongsKeepTheirArtworkWithoutHoldingTheAudioBack() {
+        val cover = "https://lh3.googleusercontent.com/cover=w120-h120-l90-rj"
+        val other = "https://lh3.googleusercontent.com/other=w120-h120-l90-rj"
+        artworkFailing += ArtworkPlanner.sourceUrl(other)!!
+        // Two songs of one album (their thumbnails in different sizes) and one of another.
+        run { engine.setSongPinned(song(a).copy(thumbnailUrl = cover), true) }
+        run { engine.setSongPinned(song(b).copy(thumbnailUrl = cover.replace("w120-h120", "w60-h60")), true) }
+        run { engine.setSongPinned(song(c).copy(thumbnailUrl = other), true) }
+        waitUntil("songs and the album cover kept") { downloaded(a) && downloaded(b) && downloaded(c) && artwork.fileFor(cover) != null }
+        assertEquals(1, artworkFetches[ArtworkPlanner.sourceUrl(cover)]?.get())
+        waitUntil("storage counts the artwork") {
+            run { engine.storage.first() }.downloadBytes == t.caches.downloadCacheBytes.value + artwork.bytes.value &&
+                artwork.bytes.value > 0
+        }
+
+        // The failed cover is tried again later.
+        artworkFailing.clear()
+        waitUntil("other cover retried") { artwork.fileFor(other) != null }
+
+        // The album cover stays while one of its songs is kept.
+        run { engine.setSongPinned(song(a), false) }
+        run { engine.setSongPinned(song(c), false) }
+        waitUntil("c's cover deleted") { artwork.fileFor(other) == null && status(a) == null && status(c) == null }
+        assertTrue(artwork.fileFor(cover)!!.exists())
+
+        run { engine.removeAll() }
+        waitUntil("all removed") {
+            engine.states.value.isEmpty() && artwork.fileFor(cover) == null && File(tmp.root, "artwork").list().orEmpty().isEmpty()
+        }
+        assertEquals(0L, artwork.bytes.value)
     }
 }
