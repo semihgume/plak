@@ -3,7 +3,7 @@ package app.plak.innertube
 /**
  * One InnerTube client identity: what goes into `context.client` and the request headers.
  *
- * Values were measured against YouTube on 2026-11-20; they can stop working at any time,
+ * Values were measured against YouTube on 2026-11-20 and 2026-11-22; they can stop working at any time,
  * which is what the live tests are there to detect.
  */
 data class ClientProfile(
@@ -53,6 +53,26 @@ data class ClientProfile(
         )
 
         /**
+         * Second playback client, tried when [VISIONOS] gives no stream. Direct URLs for AAC
+         * only (itag 140, about 130 kbps, and HE-AAC 139; no Opus), whole files in 1 MiB ranges,
+         * measured 2026-11-22 on five tracks including one of 23 minutes. Its formats carry no
+         * `loudnessDb`; the response's `playerConfig.audioConfig` does. Versions 0.120 to 0.150
+         * answered with audio formats, 0.99 and below only with a muxed file, 0.200 with 404.
+         * Its media URLs are tied to this identity (`c=IOS_PRODUCER`), not to [VISIONOS].
+         */
+        val IOS_PRODUCER = ClientProfile(
+            clientName = "IOS_PRODUCER",
+            clientVersion = "0.147.945",
+            clientId = "92",
+            userAgent = "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            osName = "iPhone",
+            osVersion = "18.3.2.22D82",
+            deviceMake = "Apple",
+            deviceModel = "iPhone16,2",
+            maxRangeBytes = 1024L * 1024,
+        )
+
+        /**
          * NOT used for playback. It returns direct URLs, but the CDN only serves roughly the
          * first minute of audio from them: ranges above 512 KiB and any range ending past
          * about 60 s of media get HTTP 403 (measured 2026-11-20). Kept as a documented
@@ -76,7 +96,7 @@ data class ClientProfile(
          * Playback profiles in the order they are tried. Only profiles that serve whole
          * files belong here; the live tests download a full track with each of them.
          */
-        val PLAYBACK: List<ClientProfile> = listOf(VISIONOS)
+        val PLAYBACK: List<ClientProfile> = listOf(VISIONOS, IOS_PRODUCER)
 
         /** User-Agent used for requests that are not tied to a client (visitor data). */
         internal const val WEB_USER_AGENT = UA_FIREFOX
