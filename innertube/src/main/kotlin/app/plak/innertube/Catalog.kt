@@ -76,6 +76,11 @@ data class AlbumPage(
      * thumbnail, [Song.albumId], and the album's artists where its row names none.
      */
     val songs: List<Song>,
+    /**
+     * The album's audio playlist (`OLAK5uy_…`), from the header's play button; null when the
+     * page did not carry one. The service's own share link for an album points at it.
+     */
+    val audioPlaylistId: String? = null,
 )
 
 /** Where the full list behind a shortened [Shelf] is. */

@@ -205,8 +205,8 @@ class PlayerConnection(context: Context, private val timer: SleepTimer) : QueueP
 
     private fun sessionToken() = SessionToken(context, ComponentName(context, PlaybackService::class.java))
 
-    private fun setQueue(c: MediaController, songs: List<Song>, startIndex: Int, tag: String?) {
-        c.setMediaItems(songs.map { it.toTaggedItem(tag) }, startIndex.coerceIn(0, songs.lastIndex), 0L)
+    private fun setQueue(c: MediaController, songs: List<Song>, startIndex: Int, tag: String?, positionMs: Long = 0L) {
+        c.setMediaItems(songs.map { it.toTaggedItem(tag) }, startIndex.coerceIn(0, songs.lastIndex), positionMs.coerceAtLeast(0L))
         c.prepare()
         c.play()
     }
@@ -223,6 +223,10 @@ class PlayerConnection(context: Context, private val timer: SleepTimer) : QueueP
 
         override fun start(songs: List<Song>, startIndex: Int, tag: String) {
             if (songs.isNotEmpty()) setQueue(c, songs, startIndex, tag)
+        }
+
+        override fun start(songs: List<Song>, startIndex: Int, tag: String, positionMs: Long) {
+            if (songs.isNotEmpty()) setQueue(c, songs, startIndex, tag, positionMs)
         }
 
         override fun insert(index: Int, songs: List<Song>, tag: String) {

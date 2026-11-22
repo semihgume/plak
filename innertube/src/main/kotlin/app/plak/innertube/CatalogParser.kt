@@ -122,6 +122,10 @@ internal object CatalogParser {
             description = description(header),
             thumbnailUrl = thumbnail,
             songs = songs,
+            audioPlaylistId = header.arr("buttons").objs().firstNotNullOfOrNull {
+                it.obj("musicPlayButtonRenderer")?.obj("playNavigationEndpoint")
+                    ?.obj("watchPlaylistEndpoint")?.str("playlistId").nonBlank()
+            },
         )
     }
 

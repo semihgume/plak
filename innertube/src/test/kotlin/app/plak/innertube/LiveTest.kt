@@ -217,6 +217,47 @@ class LiveTest {
         catalogEvents.forEach { println("event: $it") }
     }
 
+    // ------------------------------------------------------------------------ links
+
+    /**
+     * What opening a shared link relies on: a song link carries only a video id, and the first
+     * entry of that song's radio is the song itself, with its title, artist and album ids; an
+     * unknown id brings no such entry. An album is shared as its audio playlist (`OLAK5uy_…`),
+     * whose songs lead back to the album page.
+     */
+    @Test
+    fun k_linkTargets() {
+        val seed = "J7p4bzqLvCw"
+        val radio = live { innerTube.radio(seed) }
+        val song = radio.songs.first()
+        println("link seed: $song")
+        assertEquals(seed, song.videoId)
+        assertTrue(song.title.isNotBlank() && song.artists.isNotBlank())
+        assertTrue("no artist id on the seed", song.artistId?.startsWith("UC") == true)
+        assertTrue("no album id on the seed", song.albumId?.startsWith("MPREb_") == true)
+        assertTrue(ServiceLinks.parse(ServiceLinks.song(seed)) == ServiceLink.SongLink(seed))
+
+        val unknown = live {
+            try {
+                innerTube.radio("AAAAAAAAAAA").songs
+            } catch (e: ParseException) {
+                println("unknown id: ${e.message}")
+                emptyList()
+            }
+        }
+        println("unknown id: ${unknown.size} songs, first: ${unknown.firstOrNull()?.videoId}")
+        assertTrue(unknown.firstOrNull()?.videoId != "AAAAAAAAAAA")
+
+        val item = live { catalog.search("tarkan karma", SearchFilter.ALBUMS) }.items.first() as AlbumItem
+        val album = live { catalog.album(item.browseId) }
+        val audio = album.audioPlaylistId ?: error("album page has no audio playlist")
+        println("album ${item.browseId}: audio playlist $audio; link ${ServiceLinks.album(item.browseId, audio)}")
+        assertTrue(audio.startsWith("OLAK5uy_"))
+        val back = live { catalog.playlist(audio) }
+        println("audio playlist: ${back.songs.size} songs, albumId=${back.songs.firstOrNull()?.albumId}")
+        assertEquals(item.browseId, back.songs.first().albumId)
+    }
+
     private fun get(stream: AudioStream, start: Long, end: Long) = http.newCall(
         Request.Builder().url(stream.url)
             .header("User-Agent", stream.userAgent)

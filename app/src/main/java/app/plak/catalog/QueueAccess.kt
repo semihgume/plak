@@ -27,6 +27,12 @@ interface QueueAccess {
     fun start(songs: List<Song>, startIndex: Int, tag: String)
 
     /**
+     * Like [start], but the song at [startIndex] starts at [positionMs]: for a queue rebuilt
+     * around the song that is playing, which then goes on from where it was.
+     */
+    fun start(songs: List<Song>, startIndex: Int, tag: String, positionMs: Long) = start(songs, startIndex, tag)
+
+    /**
      * Inserts [songs], each tagged [tag], at [index]. If the player had stopped at the end of the
      * song just before [index], it goes on with the first inserted song.
      */

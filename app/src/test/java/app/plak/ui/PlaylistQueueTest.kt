@@ -27,7 +27,8 @@ class PlaylistQueueTest {
     private val catalog = FakeCatalog()
     private val player = FakeQueuePlayer()
 
-    private fun newQueue() = PlaylistQueueViewModel(catalog, testScope()).also { it.attach(player) }
+    private fun newQueue() =
+        PlaylistQueueViewModel(catalog, testScope(), radio = { error("radio not set") }).also { it.attach(player) }
 
     private fun ids(range: IntRange) = range.map { "v$it" }
 
@@ -317,6 +318,10 @@ internal class FakeQueuePlayer : QueuePlayer {
     var starts = 0
         private set
 
+    /** Where the current song started at the last [QueueAccess.start]. */
+    var startPositionMs = 0L
+        private set
+
     val videoIds: List<String> get() = entries.map { it.videoId }
 
     private val access = object : QueueAccess {
@@ -328,6 +333,12 @@ internal class FakeQueuePlayer : QueuePlayer {
             this@FakeQueuePlayer.entries.clear()
             this@FakeQueuePlayer.entries += songs.map { QueueEntry(it.videoId, tag) }
             this@FakeQueuePlayer.currentIndex = startIndex
+            this@FakeQueuePlayer.startPositionMs = 0L
+        }
+
+        override fun start(songs: List<Song>, startIndex: Int, tag: String, positionMs: Long) {
+            start(songs, startIndex, tag)
+            this@FakeQueuePlayer.startPositionMs = positionMs
         }
 
         override fun insert(index: Int, songs: List<Song>, tag: String) {

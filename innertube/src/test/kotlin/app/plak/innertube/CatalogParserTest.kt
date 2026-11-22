@@ -215,6 +215,8 @@ class CatalogParserTest {
             album.songs[0],
         )
         assertEquals("UCUm7TZ5odo", album.songs.last().videoId)
+        // From the play button; the "more albums" carousel carries other albums' ids.
+        assertEquals("OLAK5uy_mjQZVqXRnRdjC0H4RNbWffiMqpzZ125wE", album.audioPlaylistId)
     }
 
     @Test

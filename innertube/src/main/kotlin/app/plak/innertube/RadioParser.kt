@@ -37,8 +37,12 @@ object RadioParser {
         val videoId = item.str("videoId")?.takeIf { it.isNotBlank() } ?: return null
         val title = item.obj("title").runsText()?.takeIf { it.isNotBlank() } ?: return null
         val artists = item.obj("shortBylineText").runsText()?.trim().orEmpty()
-        val album = item.obj("longBylineText")?.arr("runs")?.mapNotNull { it as? JsonObject }
-            ?.firstOrNull { it.pageType() == "MUSIC_PAGE_TYPE_ALBUM" }?.str("text")
+        val bylineRuns = item.obj("longBylineText")?.arr("runs")?.mapNotNull { it as? JsonObject }.orEmpty()
+        val albumRun = bylineRuns.firstOrNull(CatalogItemParser::isAlbumRun)
+        val album = albumRun?.str("text")
+        val albumId = albumRun?.browseEndpoint()?.str("browseId")?.takeIf { it.isNotBlank() }
+        val artistId = bylineRuns.firstOrNull(CatalogItemParser::isArtistRun)
+            ?.browseEndpoint()?.str("browseId")?.takeIf { it.isNotBlank() }
         val duration = item.obj("lengthText")?.arr("runs")?.firstOrNull()
             ?.let { it as? JsonObject }?.str("text")
         val thumbnail = item.obj("thumbnail")?.arr("thumbnails")?.mapNotNull { it as? JsonObject }
@@ -50,13 +54,12 @@ object RadioParser {
             album = album,
             durationText = duration,
             thumbnailUrl = thumbnail,
+            artistId = artistId,
+            albumId = albumId,
         )
     }
 
-    private fun JsonObject.pageType(): String? =
-        obj("navigationEndpoint")?.obj("browseEndpoint")
-            ?.obj("browseEndpointContextSupportedConfigs")
-            ?.obj("browseEndpointContextMusicConfig")?.str("pageType")
+    private fun JsonObject.browseEndpoint(): JsonObject? = obj("navigationEndpoint")?.obj("browseEndpoint")
 
     private fun JsonObject?.runsText(): String? =
         this?.arr("runs")?.mapNotNull { (it as? JsonObject)?.str("text") }?.joinToString("")

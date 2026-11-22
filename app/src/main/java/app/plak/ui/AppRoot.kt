@@ -75,11 +75,15 @@ import app.plak.innertube.AlbumItem
 import app.plak.innertube.ArtistItem
 import app.plak.innertube.LogLevel
 import app.plak.innertube.PlaylistItem
+import app.plak.innertube.ServiceLink
+import app.plak.innertube.ServiceLinks
 import app.plak.innertube.Song
 import app.plak.playback.PlayerConnection
 import app.plak.settings.AppLanguages
 import app.plak.settings.AppSettings
 import app.plak.sorting.SongListId
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -95,6 +99,8 @@ fun AppRoot(
     askForNotificationsOnce: () -> Unit,
     /** Puts the diagnostics report on the clipboard; true when the app should confirm it. */
     copyReport: (String) -> Boolean,
+    /** Texts shared to the app ("Share > Plak"), each delivered once; a link in one is opened. */
+    sharedTexts: Flow<String> = emptyFlow(),
 ) {
     // Activity-scoped: survives leaving the screens that use it (see LibraryViewModel).
     val activityOwner = checkNotNull(LocalViewModelStoreOwner.current)
@@ -123,7 +129,9 @@ fun AppRoot(
     val playlistQueue: PlaylistQueueViewModel = viewModel(factory = PlaylistQueueViewModel.Factory)
     // The view model outlives a rotation; the activity's player connection does not.
     LaunchedEffect(playlistQueue, playerConnection) { playlistQueue.attach(playerConnection) }
+    val links: OpenLinkViewModel = viewModel(factory = OpenLinkViewModel.Factory)
     val resources = LocalResources.current
+    val context = LocalContext.current
     val navController = rememberNavController()
 
     // The player and its queue are layers over every screen, not navigation destinations.
@@ -204,6 +212,31 @@ fun AppRoot(
             }
         }
     }
+    // A link shared to the app or typed in search: a page opens in the current tab, a song plays
+    // with its radio.
+    val openLink: (ServiceLink) -> Unit = links::open
+    LaunchedEffect(links) {
+        links.targets.collect { target ->
+            when (target) {
+                is LinkTarget.Open -> openCatalogPage(target.route)
+                is LinkTarget.PlaySong -> {
+                    askForNotificationsOnce()
+                    playlistQueue.playSongLink(target.videoId)
+                }
+                is LinkTarget.Failed -> showMessage(
+                    resources.getString(if (target.network) R.string.link_no_connection_message else R.string.link_failed_message),
+                )
+            }
+        }
+    }
+    LaunchedEffect(sharedTexts) {
+        sharedTexts.collect { text ->
+            val link = ServiceLinks.find(text)
+            if (link != null) openLink(link) else showMessage(resources.getString(R.string.no_link_message))
+        }
+    }
+    val shareSong: (Song) -> Unit = { song -> ShareContent.song(song)?.let { shareLink(context, it) } }
+
     val savedBefore by saver.question.collectAsStateWithLifecycle()
     savedBefore?.let { question ->
         SavedBeforeDialog(
@@ -241,6 +274,11 @@ fun AppRoot(
             setDownloaded = downloads::setSongPinned,
             goToArtist = { id -> openCatalogPage(ArtistRoute(id)) },
             goToAlbum = { id -> openCatalogPage(AlbumRoute(id)) },
+            startRadio = { song ->
+                askForNotificationsOnce()
+                playlistQueue.startRadio(song)
+            },
+            share = shareSong,
         )
     }
 
@@ -318,8 +356,8 @@ fun AppRoot(
                                 favoriteIds = favoriteIds,
                                 onQueryChange = search::onQueryChange,
                                 onFieldFocused = search::onFieldFocused,
-                                onSearch = { search.search() },
-                                onSearchText = { text -> search.search(text) },
+                                onSearch = { search.search()?.let(openLink) },
+                                onSearchText = { text -> search.search(text)?.let(openLink) },
                                 onSelectTab = search::selectTab,
                                 onRetry = search::retry,
                                 onLoadMore = search::loadMore,
@@ -635,6 +673,14 @@ fun AppRoot(
                     sleepTimer = sleepTimer,
                     sleepTimerActions = sleepTimerActions,
                     onSetSpeed = playerConnection::setSpeed,
+                    onStartRadio = current?.let { song ->
+                        {
+                            askForNotificationsOnce()
+                            // The song plays on from where it is.
+                            playlistQueue.startRadio(song, playerState.positionMs)
+                        }
+                    },
+                    onShare = current?.let { song -> { shareSong(song) } },
                     modifier = if (showQueue) Modifier.clearAndSetSemantics {} else Modifier,
                 )
             }
@@ -740,6 +786,9 @@ private fun SaveCopyEvent.message(resources: Resources): String = when (this) {
 private fun PlaylistQueueEvent.message(resources: Resources): String = when (this) {
     is PlaylistQueueEvent.RestFailed -> resources.getString(R.string.queue_playlist_rest_failed_message, name)
     is PlaylistQueueEvent.ShuffleIncomplete -> resources.getString(R.string.queue_playlist_shuffle_incomplete_message, name)
+    is PlaylistQueueEvent.RadioFailed -> resources.getString(R.string.radio_failed_message, title)
+    is PlaylistQueueEvent.SongLinkFailed ->
+        resources.getString(if (network) R.string.link_no_connection_message else R.string.song_link_failed_message)
 }
 
 private fun LibraryEvent.message(resources: Resources): String = when (this) {

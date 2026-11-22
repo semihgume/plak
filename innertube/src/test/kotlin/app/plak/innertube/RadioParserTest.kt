@@ -41,6 +41,16 @@ class RadioParserTest {
         assertEquals("Sezen Aksu", song.artists)
         assertEquals("Sezen Aksu Söylüyor", song.album)
         assertEquals("4:50", song.durationText)
+        // From the linked runs of the long byline: "Go to artist/album" work for radio songs too.
+        assertEquals("UCNaGLJRPE3ohleIDM7RFtlQ", song.artistId)
+        assertEquals("MPREb_4fHYzPoio74", song.albumId)
+    }
+
+    @Test
+    fun `an item without linked byline runs has no artist or album id`() {
+        val song = RadioParser.parse(panel("[${item("aaaaaaaaaaa")}]")).songs.single()
+        assertNull(song.artistId)
+        assertNull(song.albumId)
     }
 
     @Test

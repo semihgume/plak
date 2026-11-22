@@ -247,6 +247,14 @@
         <item quantity="one">%d şarkının bilgileri güncellendi</item>
         <item quantity="other">%d şarkının bilgileri güncellendi</item>
     </plurals>
+    <!-- Radyo başlatma, paylaşma ve bağlantı açma. -->
+    <string name="start_radio">Radyo başlat</string>
+    <string name="share">Paylaş</string>
+    <string name="radio_failed_message">“%1$s” için benzer şarkılar yüklenemedi. Yalnızca bu şarkı çalınıyor.</string>
+    <string name="song_link_failed_message">Bağlantıdaki şarkı açılamadı.</string>
+    <string name="link_failed_message">Bağlantı açılamadı.</string>
+    <string name="link_no_connection_message">Bağlantı açılamadı: internet bağlantısı yok.</string>
+    <string name="no_link_message">Paylaşılan metinde şarkı, albüm, sanatçı ya da liste bağlantısı bulunamadı.</string>
     <!-- Araba ekranında (Android Auto) gösterilir; kısa tutun. -->
     <string name="auto_error_no_connection">İnternet bağlantısı yok</string>
     <string name="auto_error_song_unplayable">Bu şarkı çalınamıyor</string>

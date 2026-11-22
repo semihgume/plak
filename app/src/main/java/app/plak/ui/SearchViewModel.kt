@@ -15,6 +15,8 @@ import app.plak.innertube.PlaylistItem
 import app.plak.innertube.SearchFilter
 import app.plak.innertube.SearchPage
 import app.plak.innertube.SearchSuggestions
+import app.plak.innertube.ServiceLink
+import app.plak.innertube.ServiceLinks
 import app.plak.innertube.Song
 import app.plak.search.SearchHistory
 import kotlinx.coroutines.CancellationException
@@ -102,13 +104,16 @@ class SearchViewModel(
     /** The field gained focus: offer suggestions for the text already in it. */
     fun onFieldFocused() = requestSuggestions()
 
-    /** Runs the text in the field. */
-    fun search() = submit(_query.value)
+    /**
+     * Runs the text in the field. When the text holds a link of the service, it is not searched
+     * nor remembered; the link is returned for the caller to open.
+     */
+    fun search(): ServiceLink? = submit(_query.value)
 
-    /** Puts [text] in the field and runs it (a tapped suggestion or history entry). */
-    fun search(text: String) {
+    /** Puts [text] in the field and runs it (a tapped suggestion or history entry); see [search]. */
+    fun search(text: String): ServiceLink? {
         _query.value = text
-        submit(text)
+        return submit(text)
     }
 
     fun selectTab(tab: SearchTab) {
@@ -132,9 +137,14 @@ class SearchViewModel(
 
     fun clearHistory() = searchHistory.clear()
 
-    private fun submit(text: String) {
+    private fun submit(text: String): ServiceLink? {
         val q = text.trim()
-        if (q.isEmpty()) return
+        if (q.isEmpty()) return null
+        ServiceLinks.find(q)?.let { link ->
+            suggestionJob?.cancel()
+            _suggestions.value = null
+            return link
+        }
         searchHistory.add(q)
         suggestionJob?.cancel()
         tabJobs.values.forEach { it.cancel() }
@@ -149,6 +159,7 @@ class SearchViewModel(
             tabs = SearchTab.entries.associateWith { TabState.NotLoaded },
         )
         loadFirst(selected)
+        return null
     }
 
     /** The first page of every source of [tab], requested together. */
@@ -224,7 +235,8 @@ class SearchViewModel(
     private fun requestSuggestions() {
         suggestionJob?.cancel()
         val input = _query.value.trim()
-        if (input.isEmpty()) {
+        // A pasted link is opened, not searched: nothing to suggest, and it is not sent anywhere.
+        if (input.isEmpty() || ServiceLinks.find(input) != null) {
             _suggestions.value = null
             return
         }

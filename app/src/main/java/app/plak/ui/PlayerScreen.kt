@@ -98,6 +98,10 @@ fun PlayerScreen(
     /** The sleep timer and speed row is shown only when both are given. */
     sleepTimerActions: SleepTimerActions? = null,
     onSetSpeed: ((Float) -> Unit)? = null,
+    /** Replaces the queue with the current song, playing on, and its radio; null when there is no song. */
+    onStartRadio: (() -> Unit)? = null,
+    /** Shares the current song's link; null when there is no song. */
+    onShare: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     var pullDown by remember { mutableFloatStateOf(0f) }
@@ -121,7 +125,10 @@ fun PlayerScreen(
             val artworkUrl = state.current?.thumbnailUrl ?: state.artworkUri
             val artworkSize = min(maxWidth, maxHeight)
             val header = @Composable {
-                Header(state.current?.videoId, onCollapse, onDownload, onAddToPlaylist, onOpenQueue, onGoToArtist, onGoToAlbum)
+                Header(
+                    state.current?.videoId, onCollapse, onDownload, onAddToPlaylist, onOpenQueue,
+                    SongMenuActions(onStartRadio, onShare, onGoToArtist, onGoToAlbum),
+                )
             }
             val details = @Composable {
                 Details(
@@ -170,8 +177,7 @@ private fun Header(
     onDownload: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onOpenQueue: () -> Unit,
-    onGoToArtist: (() -> Unit)?,
-    onGoToAlbum: (() -> Unit)?,
+    menu: SongMenuActions,
 ) {
     Row(
         Modifier.fillMaxWidth().height(PlayerHeaderHeight).padding(top = 4.dp),
@@ -188,34 +194,42 @@ private fun Header(
         IconButton(onClick = onOpenQueue) {
             Icon(painterResource(R.drawable.ic_queue), stringResource(R.string.open_queue))
         }
-        if (onGoToArtist != null || onGoToAlbum != null) GoToMenu(onGoToArtist, onGoToAlbum)
+        if (menu.any) SongMoreMenu(menu)
     }
 }
 
-/** "Go to artist" and "Go to album" for the current song, behind an overflow button. */
+/** The entries of the player's overflow menu for the current song; a null one is left out. */
+private class SongMenuActions(
+    val startRadio: (() -> Unit)?,
+    val share: (() -> Unit)?,
+    val goToArtist: (() -> Unit)?,
+    val goToAlbum: (() -> Unit)?,
+) {
+    val any: Boolean get() = startRadio != null || share != null || goToArtist != null || goToAlbum != null
+}
+
+/** "Start radio", "Go to artist", "Go to album" and "Share" for the current song, behind an overflow button. */
 @Composable
-private fun GoToMenu(onGoToArtist: (() -> Unit)?, onGoToAlbum: (() -> Unit)?) {
+private fun SongMoreMenu(menu: SongMenuActions) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            if (onGoToArtist != null) {
+            val entries = listOf(
+                R.string.start_radio to menu.startRadio,
+                R.string.go_to_artist to menu.goToArtist,
+                R.string.go_to_album to menu.goToAlbum,
+                R.string.share to menu.share,
+            )
+            for ((label, action) in entries) {
+                if (action == null) continue
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.go_to_artist)) },
+                    text = { Text(stringResource(label)) },
                     onClick = {
                         expanded = false
-                        onGoToArtist()
-                    },
-                )
-            }
-            if (onGoToAlbum != null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.go_to_album)) },
-                    onClick = {
-                        expanded = false
-                        onGoToAlbum()
+                        action()
                     },
                 )
             }

@@ -249,6 +249,14 @@
         <item quantity="one">Details of %d song updated</item>
         <item quantity="other">Details of %d songs updated</item>
     </plurals>
+    <!-- Start radio, sharing and opening links. -->
+    <string name="start_radio">Start radio</string>
+    <string name="share">Share</string>
+    <string name="radio_failed_message">Couldn’t load similar songs for “%1$s”. Playing just this song.</string>
+    <string name="song_link_failed_message">Couldn’t open the song in the link.</string>
+    <string name="link_failed_message">Couldn’t open the link.</string>
+    <string name="link_no_connection_message">Couldn’t open the link: no internet connection.</string>
+    <string name="no_link_message">No song, album, artist or playlist link was found in what was shared.</string>
     <!-- Shown on the car screen (Android Auto); keep them short. -->
     <string name="auto_error_no_connection">No internet connection</string>
     <string name="auto_error_song_unplayable">This song can’t be played</string>

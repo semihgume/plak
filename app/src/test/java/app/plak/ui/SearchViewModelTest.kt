@@ -342,6 +342,35 @@ class SearchViewModelTest {
         assertTrue(vm.history.value.isEmpty())
     }
 
+    @Test
+    fun `a pasted link is returned to be opened, not searched, suggested or remembered`() = test {
+        val pasted = "Gidiyorum - Sezen Aksu https://music.youtube.com/watch?v=5cLimFRY88U&si=x"
+        vm.onQueryChange(pasted)
+        advanceUntilIdle()
+        assertTrue(catalog.suggestionsAsked.isEmpty())
+        assertNull(vm.suggestions.value)
+
+        assertEquals(app.plak.innertube.ServiceLink.SongLink("5cLimFRY88U"), vm.search())
+        assertEquals(
+            app.plak.innertube.ServiceLink.ArtistLink("UCNaGLJRPE3ohleIDM7RFtlQ"),
+            vm.search("https://music.youtube.com/channel/UCNaGLJRPE3ohleIDM7RFtlQ"),
+        )
+        advanceUntilIdle()
+        assertNull(vm.results.value)
+        assertTrue(catalog.searches.isEmpty())
+        assertTrue(vm.history.value.isEmpty())
+    }
+
+    @Test
+    fun `a look-alike link is searched as text`() = test {
+        val text = "https://music.youtube.com.evil.example/watch?v=5cLimFRY88U"
+        catalog.pages[SearchFilter.SONGS to text] = { SearchPage(emptyList(), null) }
+        vm.onQueryChange(text)
+        assertNull(vm.search())
+        advanceUntilIdle()
+        assertEquals(listOf(SearchFilter.SONGS to text), catalog.searches)
+    }
+
     private class MemoryStorage : SearchHistoryStorage {
         var stored: List<String> = emptyList()
         override fun read() = stored

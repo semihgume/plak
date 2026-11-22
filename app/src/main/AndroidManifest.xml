@@ -66,6 +66,24 @@
             </intent-filter>
         </activity>
 
+        <!--
+            "Share > Plak" for plain text (a link shared from a browser or another music app).
+            Hands the text to MainActivity in Plak's own task and closes; see ShareTargetActivity.
+        -->
+        <activity
+            android:name=".ui.ShareTargetActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"

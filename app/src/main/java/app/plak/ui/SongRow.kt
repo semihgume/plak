@@ -55,6 +55,10 @@ class SongActions(
     val goToArtist: ((String) -> Unit)? = null,
     /** Opens the album page of a browse id; null hides "Go to album" everywhere. */
     val goToAlbum: ((String) -> Unit)? = null,
+    /** Replaces the queue with the song and its radio; null hides "Start radio" everywhere. */
+    val startRadio: ((Song) -> Unit)? = null,
+    /** Shares the song's link; null hides "Share" everywhere. */
+    val share: ((Song) -> Unit)? = null,
 )
 
 val LocalSongActions = staticCompositionLocalOf<SongActions> { error("No SongActions provided") }
@@ -167,6 +171,9 @@ fun SongMenu(
                 MenuEntry(stringResource(R.string.play_next), close) { actions.playNext(song) }
                 MenuEntry(stringResource(R.string.add_to_queue), close) { actions.addToQueue(song) }
             }
+            actions.startRadio?.let { startRadio ->
+                MenuEntry(stringResource(R.string.start_radio), close) { startRadio(song) }
+            }
             MenuEntry(stringResource(R.string.add_to_playlist), close) { actions.addToPlaylist(song) }
             MenuEntry(stringResource(if (liked) R.string.unlike else R.string.like), close) {
                 actions.setLiked(song, !liked)
@@ -182,6 +189,7 @@ fun SongMenu(
             if (goToAlbum && albumId != null && openAlbum != null) {
                 MenuEntry(stringResource(R.string.go_to_album), close) { openAlbum(albumId) }
             }
+            actions.share?.let { share -> MenuEntry(stringResource(R.string.share), close) { share(song) } }
             extraActions.forEach { MenuEntry(it.label, close, it.onClick) }
             if (removeAction != null) {
                 HorizontalDivider()
