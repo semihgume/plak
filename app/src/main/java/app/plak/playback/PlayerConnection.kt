@@ -290,7 +290,7 @@ class PlayerConnection(context: Context, private val timer: SleepTimer) : QueueP
     }
 
     /** Pause after [minutes]. */
-    fun startSleepTimer(minutes: Int) = timer.startMinutes(minutes, SystemClock.elapsedRealtime())
+    fun startSleepTimer(minutes: Int) = timer.startMinutes(minutes)
 
     /** Pause at the end of the song now playing. */
     fun startSleepTimerAtEndOfSong() = timer.startEndOfSong()

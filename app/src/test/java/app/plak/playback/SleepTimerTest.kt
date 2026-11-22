@@ -7,21 +7,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SleepTimerTest {
+    private fun timerAt(elapsedMs: Long) = SleepTimer { TimerMoment(wallMs = 0L, elapsedMs = elapsedMs, bootCount = 1) }
+
     @Test
     fun `starts off and a timer of minutes runs from now`() {
-        val timer = SleepTimer()
+        val timer = timerAt(1_000L)
         assertEquals(SleepTimerState.Off, timer.state.value)
-        timer.startMinutes(15, now = 1_000L)
+        timer.startMinutes(15)
         assertEquals(SleepTimerState.Until(1_000L + 15 * 60_000L), timer.state.value)
     }
 
     @Test
     fun `a new choice replaces the timer and cancel turns it off`() {
-        val timer = SleepTimer()
-        timer.startMinutes(5, now = 0L)
+        val timer = timerAt(10L)
+        timer.startMinutes(5)
         timer.startEndOfSong()
         assertEquals(SleepTimerState.EndOfSong, timer.state.value)
-        timer.startMinutes(30, now = 10L)
+        timer.startMinutes(30)
         assertEquals(SleepTimerState.Until(10L + 30 * 60_000L), timer.state.value)
         timer.cancel()
         assertEquals(SleepTimerState.Off, timer.state.value)
@@ -29,7 +31,7 @@ class SleepTimerTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun `zero minutes is refused`() {
-        SleepTimer().startMinutes(0, now = 0L)
+        timerAt(0L).startMinutes(0)
     }
 
     @Test
@@ -108,5 +110,16 @@ class SleepTimerTest {
         assertTrue(SleepTimerPlan.isDue(SleepTimerState.Until(1_000L), now = 1_000L))
         assertFalse(SleepTimerPlan.isDue(SleepTimerState.EndOfSong, now = Long.MAX_VALUE))
         assertFalse(SleepTimerPlan.isDue(SleepTimerState.Off, now = Long.MAX_VALUE))
+    }
+
+    @Test
+    fun `a due timer pauses only music asked to play before the deadline`() {
+        // Playing since before the deadline (or since before this player knew): pause.
+        assertTrue(SleepTimerPlan.pausesWhenDue(deadlineMs = 1_000L, playWhenReady = true, playRequestedAt = 500L))
+        assertTrue(SleepTimerPlan.pausesWhenDue(deadlineMs = 1_000L, playWhenReady = true, playRequestedAt = null))
+        // Started at or after the deadline, or not playing at all: only cleared.
+        assertFalse(SleepTimerPlan.pausesWhenDue(deadlineMs = 1_000L, playWhenReady = true, playRequestedAt = 1_000L))
+        assertFalse(SleepTimerPlan.pausesWhenDue(deadlineMs = 1_000L, playWhenReady = true, playRequestedAt = 9_000L))
+        assertFalse(SleepTimerPlan.pausesWhenDue(deadlineMs = 1_000L, playWhenReady = false, playRequestedAt = 500L))
     }
 }

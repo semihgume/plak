@@ -29,6 +29,11 @@ import kotlinx.coroutines.launch
  *   is not started; the player stops there as if the user had paused, which is neither an error
  *   for recovery nor an end of the queue for autoplay. If the song is skipped meanwhile, the
  *   timer follows the song now playing.
+ * - A timer kept from before a restart (see [SleepTimer]) is carried out the same way, with two
+ *   checks so it never stops music started after it was meant to act: a timer of minutes whose
+ *   deadline passed before playback was asked for is only cleared
+ *   ([SleepTimerPlan.pausesWhenDue]), and an "end of this song" timer holds only when its own song
+ *   is the one played ([SleepTimer.confirmRestoredSong]).
  * - Pausing by any other means (the user, headphones unplugged, another app taking the audio,
  *   recovery giving up) cancels the timer: there is nothing left to put to sleep.
  * - With no timer it does nothing to the player.
@@ -51,9 +56,17 @@ class SleepTimerDriver(
     /** Whether this driver set the player's pause at the end of media items. */
     private var pauseAtEndSet = false
 
+    /** When playback was last asked for (monotonic clock); null while it has not been. */
+    private var playRequestedAt: Long? = null
+
     private val listener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (playWhenReady || pausing || timer.state.value == SleepTimerState.Off) return
+            if (playWhenReady) {
+                playRequestedAt = SystemClock.elapsedRealtime()
+                onPlayRequested()
+                return
+            }
+            if (pausing || timer.state.value == SleepTimerState.Off) return
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
                 timer.state.value == SleepTimerState.EndOfSong
             ) {
@@ -73,7 +86,10 @@ class SleepTimerDriver(
             }
         }
 
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = onSongMoved()
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            timer.followSong(mediaItem?.mediaId)
+            onSongMoved()
+        }
 
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
@@ -88,6 +104,8 @@ class SleepTimerDriver(
 
     fun start() {
         player.addListener(listener)
+        if (player.playWhenReady) playRequestedAt = SystemClock.elapsedRealtime()
+        if (timer.state.value != SleepTimerState.Off) AppLog.i(TAG, "kept from before a restart")
         scope.launch {
             timer.state.collect { state ->
                 when (state) {
@@ -99,6 +117,7 @@ class SleepTimerDriver(
                     }
                     SleepTimerState.EndOfSong -> {
                         AppLog.i(TAG, "set: end of the song")
+                        timer.followSong(player.currentMediaItem?.mediaId)
                         setPauseAtEnd(true)
                         update()
                     }
@@ -116,6 +135,24 @@ class SleepTimerDriver(
         reset()
     }
 
+    /**
+     * Playback was asked for: a kept "end of this song" timer is checked against the song, and a
+     * timer of minutes looks at once, so one already past its deadline is cleared before any fade.
+     */
+    private fun onPlayRequested() {
+        when (timer.state.value) {
+            SleepTimerState.Off -> Unit
+            is SleepTimerState.Until -> update()
+            SleepTimerState.EndOfSong -> {
+                if (!timer.confirmRestoredSong(player.currentMediaItem?.mediaId)) {
+                    AppLog.i(TAG, "dropped: the kept end-of-song timer was for another song, or too old")
+                } else {
+                    update()
+                }
+            }
+        }
+    }
+
     /** The end of the song moved (seek, skip, speed, stall): look again at once. */
     private fun onSongMoved() {
         if (timer.state.value == SleepTimerState.EndOfSong) update()
@@ -127,8 +164,15 @@ class SleepTimerDriver(
         if (state == SleepTimerState.Off) return
         val now = SystemClock.elapsedRealtime()
         if (SleepTimerPlan.isDue(state, now)) {
-            AppLog.i(TAG, "time is up: pausing")
-            fire()
+            val deadline = (state as SleepTimerState.Until).deadlineMs
+            if (SleepTimerPlan.pausesWhenDue(deadline, player.playWhenReady, playRequestedAt)) {
+                AppLog.i(TAG, "time is up: pausing")
+                fire()
+            } else {
+                // Nothing was playing at the deadline: clear the timer, leave the player alone.
+                AppLog.i(TAG, "time is up with nothing playing since before: cleared")
+                timer.cancel()
+            }
             return
         }
         val duration = player.duration.takeIf { it != C.TIME_UNSET }

@@ -7,6 +7,7 @@ import androidx.annotation.OptIn
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -60,6 +61,13 @@ class PlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         player.addListener(PlaybackEventLogger())
+        // The speed chosen last time, kept until it is changed (see PlaybackSpeed).
+        player.setPlaybackSpeed(container.playbackSpeed.speed)
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+                container.playbackSpeed.save(playbackParameters.speed)
+            }
+        })
         AppLog.i("service", "created")
         // The loudness gain and the sleep timer's fade each set their own factor of the volume.
         val volume = PlayerVolume { value -> if (player.volume != value) player.volume = value }

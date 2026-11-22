@@ -22,11 +22,14 @@ import app.plak.library.ListeningStats
 import app.plak.library.PlakDatabase
 import app.plak.playback.EqualizerStore
 import app.plak.playback.MeteredNetwork
+import app.plak.playback.PlaybackSpeedStore
+import app.plak.playback.PrefsSleepTimerStorage
 import app.plak.playback.QueueStore
 import app.plak.playback.ResolvedStreams
 import app.plak.playback.SleepTimer
 import app.plak.playback.SongPlayedListener
 import app.plak.playback.YouTubeDataSource
+import app.plak.playback.systemTimerClock
 import app.plak.playback.cache.AudioCaches
 import app.plak.search.PrefsSearchHistoryStorage
 import app.plak.search.SearchHistory
@@ -174,8 +177,11 @@ class AppContainer(context: Context) {
     /** The home-screen widget's state and rendering; does nothing while no widget is placed. */
     val widget = WidgetUpdater(context, library = { library }, queueFile = QueueStore.fileIn(context.filesDir))
 
-    /** Set from the player screen, carried out by the playback service; in memory only. */
-    val sleepTimer = SleepTimer()
+    /** Set from the player screen, carried out by the playback service; kept across restarts. */
+    val sleepTimer = SleepTimer(PrefsSleepTimerStorage(context), systemTimerClock(context))
+
+    /** The playback speed last chosen; the playback service starts every player at it. */
+    val playbackSpeed = PlaybackSpeedStore(context)
 
     /** The equalizer's saved settings and what the phone's equalizer can do. */
     val equalizer = EqualizerStore(context)

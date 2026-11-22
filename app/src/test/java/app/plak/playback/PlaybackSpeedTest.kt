@@ -30,4 +30,13 @@ class PlaybackSpeedTest {
         assertTrue(PlaybackSpeed.matches(0.7500001f, 0.75f))
         assertFalse(PlaybackSpeed.matches(0.5f, 0.75f))
     }
+
+    @Test
+    fun `a kept speed is restored only when it is one of the choices`() {
+        assertEquals(1.5f, PlaybackSpeed.restore(1.5f))
+        assertEquals(0.75f, PlaybackSpeed.restore(0.7500001f))
+        assertEquals(PlaybackSpeed.NORMAL, PlaybackSpeed.restore(null))
+        assertEquals(PlaybackSpeed.NORMAL, PlaybackSpeed.restore(3.3f))
+        assertEquals(PlaybackSpeed.NORMAL, PlaybackSpeed.restore(Float.NaN))
+    }
 }
