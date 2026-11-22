@@ -86,6 +86,8 @@ class WidgetModelTest {
         // 4x2 in portrait: buttons below; in landscape it is one tall row.
         assertEquals(WidgetLayout(Shape.TALL, allButtons = true), WidgetLayout.forSize(276, 220))
         assertEquals(WidgetLayout(Shape.SIDE, allButtons = true), WidgetLayout.forSize(554, 116))
+        // 4x3 in portrait: the artwork on top.
+        assertEquals(WidgetLayout(Shape.BIG, allButtons = true), WidgetLayout.forSize(276, 340))
         // 2x2: buttons below, play and next only.
         assertEquals(WidgetLayout(Shape.TALL, allButtons = false), WidgetLayout.forSize(130, 220))
         // 4x1 in landscape: one slim wide row.
@@ -129,8 +131,8 @@ class WidgetModelTest {
 
     @Test
     fun `artwork size follows density and is capped`() {
-        assertEquals(160, WidgetArtwork.sizePx(1f))
-        assertEquals(320, WidgetArtwork.sizePx(2f))
+        assertEquals(240, WidgetArtwork.sizePx(1f))
+        assertEquals(480, WidgetArtwork.sizePx(2f))
         assertEquals(WidgetArtwork.MAX_PX, WidgetArtwork.sizePx(3.5f))
     }
 }

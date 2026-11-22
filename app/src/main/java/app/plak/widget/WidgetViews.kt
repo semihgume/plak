@@ -13,7 +13,7 @@ import app.plak.R
 import app.plak.ui.MainActivity
 
 /**
- * Builds the widget's [RemoteViews] for a [WidgetContent]: `widget_row.xml`, `widget_side.xml` or `widget_tall.xml`
+ * Builds the widget's [RemoteViews] for a [WidgetContent]: `widget_row.xml`, `widget_side.xml`, `widget_tall.xml` or `widget_big.xml`
  * per [WidgetLayout], the texts, icons and button actions. Every button sends a broadcast to
  * [WidgetActionReceiver] (not exported), each with its own request code so the four do not
  * collapse into one pending intent; a tap anywhere else opens the app.
@@ -35,6 +35,7 @@ internal class WidgetViews(private val context: Context) {
                 WidgetLayout.Shape.ROW -> R.layout.widget_row
                 WidgetLayout.Shape.SIDE -> R.layout.widget_side
                 WidgetLayout.Shape.TALL -> R.layout.widget_tall
+                WidgetLayout.Shape.BIG -> R.layout.widget_big
             },
         )
         views.setOnClickPendingIntent(android.R.id.background, openApp())
