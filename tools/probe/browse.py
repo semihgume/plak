@@ -8,7 +8,14 @@ Usage:
   python3 tools/probe/browse.py artist <UC…>
   python3 tools/probe/browse.py playlist <VL…|PL…|RDCLAK…|OLAK…> [--pages N]
   python3 tools/probe/browse.py home [--pages N]
+  python3 tools/probe/browse.py charts [--country CC]
   python3 tools/probe/browse.py browse <browseId> [--params P] [--pages N]
+
+Discovery pages go through `browse`: FEmusic_moods_and_genres (index of category buttons),
+FEmusic_moods_and_genres_category --params P (one category), FEmusic_new_releases,
+FEmusic_new_releases_albums, FEmusic_new_releases_videos. `charts` is FEmusic_charts; with
+--country it sends {"formData": {"selectedValues": [CC]}} (ISO code, ZZ = global), which is what
+the page's own country menu submits. Without it the service picks the country itself.
 
 Filters (search): songs, videos, albums, artists, community, featured, all (no params).
 
@@ -20,7 +27,8 @@ Common options (after the sub-command):
                       page 1 to PATH with "_continuation" before ".json", page N>1 with
                       "_continuationN". Trimming drops responseContext, trackingParams,
                       clickTrackingParams, accessibility labels, menus, frameworkUpdates and
-                      play-button styling (see TRIM_KEYS).
+                      play-button styling (see TRIM_KEYS). `charts` keeps frameworkUpdates
+                      (without its timestamp): the country codes are only there.
 
 All requests go to music.youtube.com/youtubei/v1/{search,music/get_search_suggestions,browse}
 with the WEB_REMIX client. No cookies; the only identifier sent is a fresh anonymous visitor
@@ -104,11 +112,20 @@ def call(endpoint, body, visitor, hl, gl):
         return status, raw, {"_raw": raw[:300].decode("utf-8", "replace")}
 
 
-def trim(node):
+def trim(node, keep=frozenset()):
+    """Drops TRIM_KEYS except those in [keep]; a kept frameworkUpdates loses its timestamp."""
     if isinstance(node, dict):
-        return {k: trim(v) for k, v in node.items() if k not in TRIM_KEYS}
+        out = {}
+        for k, v in node.items():
+            if k in TRIM_KEYS and k not in keep:
+                continue
+            if k == "frameworkUpdates" and isinstance(v, dict):
+                v = {**v, "entityBatchUpdate": {a: b for a, b in v.get("entityBatchUpdate", {}).items()
+                                                if a != "timestamp"}}
+            out[k] = trim(v, keep)
+        return out
     if isinstance(node, list):
-        return [trim(x) for x in node]
+        return [trim(x, keep) for x in node]
     return node
 
 
@@ -198,7 +215,7 @@ def describe_list_item(r):
     flags = badges(r)
     if r.get("musicItemRendererDisplayPolicy"):
         flags.append(r["musicItemRendererDisplayPolicy"].replace("MUSIC_ITEM_RENDERER_DISPLAY_POLICY_", ""))
-    idx = text(r.get("index"))
+    idx = text(r.get("index")) or text(get(r, "customIndexColumn", "musicCustomIndexColumnRenderer", "text"))
     return (f"  {idx + '. ' if idx else ''}{' | '.join(c for c in cols if c)}"
             f"{' | ' + ','.join(fixed) if any(fixed) else ''}"
             f"\n      videoId={get(r, 'playlistItemData', 'videoId')} nav={endpoint_desc(r.get('navigationEndpoint'))}"
@@ -223,6 +240,11 @@ def describe_item(entry):
         return describe_two_row(v)
     if k == "musicMultiRowListItemRenderer":
         return f"  [multiRow] {runs_desc(v.get('title'))} | {runs_desc(v.get('subtitle'))}"
+    if k == "musicNavigationButtonRenderer":
+        colour = get(v, "solid", "leftStripeColor")
+        return (f"  [button] {text(v.get('buttonText'))!r}"
+                f"{' colour=#%08X' % colour if isinstance(colour, int) else ''}"
+                f" -> {endpoint_desc(v.get('clickCommand'))}")
     if k == "continuationItemRenderer":
         return "  [continuationItemRenderer]"
     return f"  [{k}]"
@@ -232,7 +254,8 @@ def describe_section(s, max_items):
     k = first_key(s)
     v = s[k]
     hdr = get(v, "header", "musicCarouselShelfBasicHeaderRenderer") or {}
-    title = text(v.get("title")) or text(hdr.get("title"))
+    title = (text(v.get("title")) or text(hdr.get("title"))
+             or text(get(v, "header", "gridHeaderRenderer", "title")))
     strap = text(hdr.get("strapline"))
     more = None
     if hdr.get("moreContentButton"):
@@ -243,6 +266,14 @@ def describe_section(s, max_items):
         more = endpoint_desc(v["bottomEndpoint"])
     items = v.get("contents") or v.get("items") or []
     items = items if isinstance(items, list) else []
+    # Charts: an item-less musicShelfRenderer whose subheader is the country menu.
+    menu = get(v, "subheaders", 0, "musicSideAlignedItemRenderer", "startItems", 0, "musicSortFilterButtonRenderer")
+    if menu:
+        options = get(menu, "menu", "musicMultiSelectMenuRenderer", "options") or []
+        names = [text(get(o, "musicMultiSelectMenuItemRenderer", "title")) for o in options
+                 if "musicMultiSelectMenuItemRenderer" in o]
+        return (f"- {k} country menu: selected={text(menu.get('title'))!r} options={len(names)} "
+                f"first={names[:4]}")
     lines = [f"- {k} {title!r}{' strapline=' + repr(strap) if strap else ''} items={len(items)}"
              f"{' more=' + more if more else ''}{' CONTINUATION' if v.get('continuations') else ''}"]
     for it in items[:max_items]:
@@ -356,7 +387,8 @@ def run_pages(args, endpoint, body, kind, ident, first_token, max_items):
             path = fixture_path(args.fixture, page)
             os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
-                json.dump(trim(resp), f, ensure_ascii=False, separators=(",", ":"))
+                json.dump(trim(resp, getattr(args, "keep", frozenset())), f, ensure_ascii=False,
+                          separators=(",", ":"))
             print(f"(fixture written: {path}, {os.path.getsize(path)} bytes; raw {len(raw)} bytes)")
         if status != 200:
             print(f"page {page}: http={status} {json.dumps(resp)[:300]}")
@@ -396,7 +428,7 @@ def run_pages(args, endpoint, body, kind, ident, first_token, max_items):
         seen.update(ids)
         print(f"   videoIds on page: {len(ids)}, repeats of earlier pages: {repeats}, next token: {'yes' if token else 'no'}")
         if not token or page >= args.pages:
-            break
+            return resp
         page += 1
         body = dict(continuation=token)
 
@@ -474,6 +506,23 @@ def cmd_browse(args, browse_id, params=None, kind="browse"):
     run_pages(args, "browse", body, kind, browse_id, first_token, args.items)
 
 
+def cmd_charts(args):
+    body = dict(browseId="FEmusic_charts")
+    if args.country:
+        body["formData"] = dict(selectedValues=[args.country])
+    print(f"charts body={json.dumps(body)}")
+    # The country menu's ISO codes are only in frameworkUpdates (musicFormBooleanChoice.opaqueToken),
+    # so chart fixtures keep it (its entity keys were the same in every response; only the timestamp,
+    # which trim() drops, differed).
+    args.keep = frozenset({"frameworkUpdates"})
+    resp = run_pages(args, "browse", body, "charts", f"charts_{args.country or 'default'}",
+                     lambda _: None, args.items)
+    choices = [get(m, "payload", "musicFormBooleanChoice")
+               for m in get(resp or {}, "frameworkUpdates", "entityBatchUpdate", "mutations") or []]
+    codes = [(c.get("opaqueToken"), c.get("selected")) for c in choices if c]
+    print(f"country codes ({len(codes)}): " + " ".join(f"{t}{'*' if s else ''}" for t, s in codes))
+
+
 def main():
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--hl", default="en")
@@ -493,6 +542,7 @@ def main():
     for name in ("album", "artist", "playlist"):
         sub.add_parser(name, parents=[common]).add_argument("id")
     sub.add_parser("home", parents=[common])
+    sub.add_parser("charts", parents=[common]).add_argument("--country", help="ISO code; ZZ = global")
     p = sub.add_parser("browse", parents=[common])
     p.add_argument("id")
     p.add_argument("--params")
@@ -514,6 +564,8 @@ def main():
         cmd_browse(args, pid, kind="playlist")
     elif args.cmd == "home":
         cmd_browse(args, "FEmusic_home", kind="home")
+    elif args.cmd == "charts":
+        cmd_charts(args)
     else:
         cmd_browse(args, args.id, params=args.params, kind="browse")
 
