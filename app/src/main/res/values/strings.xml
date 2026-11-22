@@ -352,6 +352,11 @@
     <string name="audio_quality_low_summary">About half the data, about 0.5 MB per minute</string>
     <string name="audio_quality_hint">A change applies from the next song. Downloads are always high quality, and songs already on the phone play as they are.</string>
 
+    <!-- Downloads waiting for free space -->
+    <string name="downloads_no_space_hint">Not enough free space on the phone. Downloads continue on their own when space is freed.</string>
+    <string name="download_notification_no_space">Not enough free space to download</string>
+    <string name="download_notification_no_space_text">Free up some space on the phone; downloads continue on their own.</string>
+
     <!-- Download notification -->
     <string name="download_channel_name">Song downloads</string>
     <string name="download_notification_downloading">Downloading songs</string>

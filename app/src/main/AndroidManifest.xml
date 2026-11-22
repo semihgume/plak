@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Keeps the download wake job (app.plak.downloads.DownloadWakeJob) across a restart of the phone. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!--
         Media controllers Plak accepts by package name (see app.plak.auto.ControllerPolicy). Making
@@ -105,6 +107,24 @@
             android:name=".downloads.PlakDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!--
+            Brings Plak back to finish unfinished downloads when the network they need is there
+            (app.plak.downloads.WakePlanner); scheduled by Plak itself while downloads are left.
+        -->
+        <service
+            android:name=".downloads.DownloadWakeJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- After an update: starting the process resumes unfinished downloads and plans their wake. -->
+        <receiver
+            android:name=".downloads.AppUpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!--
             Browse artwork for the car as content:// URIs (see app.plak.auto.ArtworkProvider).

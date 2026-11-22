@@ -32,6 +32,9 @@ interface Downloads {
     /** State of every kept song by video id. A song that is absent is not kept. */
     val states: StateFlow<Map<String, DownloadState>>
 
+    /** True while downloads wait because the phone is short of free space; they go on by themselves. */
+    val waitingForSpace: StateFlow<Boolean> get() = NOT_WAITING_FOR_SPACE
+
     /** Every kept song, most recently added first; includes those still downloading or failed. */
     fun songs(): Flow<List<DownloadedSong>>
 
@@ -70,6 +73,8 @@ interface Downloads {
     /** Deletes the automatic cache of played songs. Downloads stay. */
     suspend fun clearCache()
 }
+
+private val NOT_WAITING_FOR_SPACE: StateFlow<Boolean> = MutableStateFlow(false)
 
 /** Placeholder until the download engine exists: nothing is kept, every write is ignored. */
 object NoDownloads : Downloads {

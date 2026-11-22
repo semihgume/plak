@@ -524,11 +524,13 @@ fun AppRoot(
                                 viewModel(factory = SongListViewModel.downloads(downloads.songs))
                             val storage by downloads.storage.collectAsStateWithLifecycle()
                             val wifiOnly by settings.downloadOnWifiOnly.collectAsStateWithLifecycle()
+                            val waitingForSpace by downloads.waitingForSpace.collectAsStateWithLifecycle()
                             DownloadsScreen(
                                 list = downloadList.list,
                                 storage = storage,
                                 favoriteIds = favoriteIds,
                                 downloadOnWifiOnly = wifiOnly,
+                                waitingForSpace = waitingForSpace,
                                 onBack = dropUnlessResumed { navController.popBackStack() },
                                 onPlay = playList,
                                 onShuffle = shuffle,

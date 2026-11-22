@@ -72,6 +72,9 @@ class DownloadsViewModel(
 
     val storage: StateFlow<StorageUse?> = downloads.storage.stateIn(viewModelScope, whileShown, null)
 
+    /** Downloads wait because the phone is short of free space. */
+    val waitingForSpace: StateFlow<Boolean> = downloads.waitingForSpace
+
     private val _events = Channel<DownloadEvent>(Channel.BUFFERED)
     val events: Flow<DownloadEvent> = _events.receiveAsFlow()
 

@@ -350,6 +350,11 @@
     <string name="audio_quality_low_summary">Yarısı kadar veri, dakikada yaklaşık 0,5 MB</string>
     <string name="audio_quality_hint">Değişiklik bir sonraki şarkıdan itibaren geçerli olur. İndirilenler her zaman yüksek kalitededir; telefonda zaten bulunan şarkılar olduğu gibi çalar.</string>
 
+    <!-- Boş alan bekleyen indirmeler -->
+    <string name="downloads_no_space_hint">Telefonda yeterli boş alan yok. Yer açıldığında indirmeler kendiliğinden devam eder.</string>
+    <string name="download_notification_no_space">İndirmek için yeterli boş alan yok</string>
+    <string name="download_notification_no_space_text">Telefonda biraz yer açın; indirmeler kendiliğinden devam eder.</string>
+
     <!-- İndirme bildirimi -->
     <string name="download_channel_name">Şarkı indirme</string>
     <string name="download_notification_downloading">Şarkılar indiriliyor</string>

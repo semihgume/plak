@@ -40,7 +40,7 @@ import app.plak.innertube.Song
  * Every kept song, in the order chosen for the list ([list]; most recently added first unless
  * changed) and filtered by its search text, with its state and size. "Play" and "Shuffle" play
  * the fully downloaded ones among those shown; failed downloads can be retried; everything can be
- * removed at once.
+ * removed at once. [waitingForSpace]: the downloads wait for free space, which the summary says.
  */
 @Composable
 fun DownloadsScreen(
@@ -48,6 +48,7 @@ fun DownloadsScreen(
     storage: StorageUse?,
     favoriteIds: Set<String>,
     downloadOnWifiOnly: Boolean,
+    waitingForSpace: Boolean = false,
     onBack: () -> Unit,
     onPlay: (songs: List<Song>, index: Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
@@ -106,7 +107,7 @@ fun DownloadsScreen(
                     contentPadding = padding.plusBottom(8.dp),
                 ) {
                     item(key = "summary", contentType = "summary") {
-                        DownloadsSummary(allIds, storage, downloadOnWifiOnly, onRetryFailed)
+                        DownloadsSummary(allIds, storage, downloadOnWifiOnly, waitingForSpace, onRetryFailed)
                     }
                     item(key = "buttons", contentType = "buttons") {
                         PlayShuffleButtons(
@@ -154,6 +155,7 @@ private fun DownloadsSummary(
     videoIds: List<String>,
     storage: StorageUse?,
     downloadOnWifiOnly: Boolean,
+    waitingForSpace: Boolean,
     onRetryFailed: () -> Unit,
 ) {
     val progress by rememberDownloadProgress(videoIds)
@@ -176,8 +178,23 @@ private fun DownloadsSummary(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        // Waiting songs on mobile data are the likeliest surprise; say why they wait.
-        if (progress.queued > 0 && downloadOnWifiOnly) {
+        // A full phone holds every download back, whatever the network; say so first.
+        if (progress.queued > 0 && waitingForSpace) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_error),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+                Text(
+                    stringResource(R.string.downloads_no_space_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        } else if (progress.queued > 0 && downloadOnWifiOnly) {
+            // Waiting songs on mobile data are the likeliest surprise; say why they wait.
             Text(
                 stringResource(R.string.downloads_wifi_hint),
                 style = MaterialTheme.typography.bodyMedium,

@@ -56,6 +56,7 @@ import java.io.IOException
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The engine end to end on the JVM: a real Media3 DownloadManager, real caches on disk, the
@@ -74,6 +75,8 @@ class DownloadEngineTest {
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var engine: DownloadEngine
     private val fast = RetryPolicy(delaysMs = listOf(200L, 200L, 200L, 200L), offlineDelayMs = 200L)
+    private val freeBytes = AtomicLong(64L * 1024 * 1024 * 1024)
+    private val wake = FakeWake()
 
     private val a = "aaaaaaaaaaa"
     private val b = "bbbbbbbbbbb"
@@ -122,7 +125,10 @@ class DownloadEngineTest {
     }
 
     private fun newEngine() =
-        DownloadEngine(context, repo, settings, t.caches, media3Db, scope, fast, artwork = artwork).also { it.start() }
+        DownloadEngine(
+            context, repo, settings, t.caches, media3Db, scope, fast, artwork = artwork,
+            freeBytes = { freeBytes.get() }, wake = wake,
+        ).also { it.start() }
 
     private fun newArtwork() = OfflineArtwork(
         dir = File(tmp.root, "artwork"),
@@ -342,5 +348,59 @@ class DownloadEngineTest {
             engine.states.value.isEmpty() && artwork.fileFor(cover) == null && File(tmp.root, "artwork").list().orEmpty().isEmpty()
         }
         assertEquals(0L, artwork.bytes.value)
+    }
+
+    @Test
+    fun aWakeIsScheduledWhileSongsAreLeftAndCancelledWhenDone() {
+        run { engine.setSongPinned(song(a), true) }
+        waitUntil("a downloaded, wake cancelled") { downloaded(a) && wake.current == null }
+        val first = wake.history.first()!!
+        assertFalse(first.unmetered)
+        assertFalse(first.storageNotLow)
+        assertNull(wake.history.last())
+    }
+
+    @Test
+    fun aFullPhoneHoldsDownloadsWithoutFailingThemUntilSpaceIsBack() {
+        freeBytes.set(FreeSpacePolicy.FLOOR_BYTES - 1)
+        run { engine.setSongPinned(song(a), true) }
+        waitUntil("held for space") { engine.waitingForSpace.value && status(a) == DownloadStatus.QUEUED }
+        assertTrue(engine.manager.downloadsPaused)
+        waitUntil("wake waits for storage") { wake.current?.storageNotLow == true }
+        settings.setDownloadOnWifiOnly(true)
+        waitUntil("wake needs Wi-Fi") { wake.current?.unmetered == true }
+        settings.setDownloadOnWifiOnly(false)
+        waitUntil("wake needs any network") { wake.current?.unmetered == false }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        Thread.sleep(300)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(DownloadStatus.QUEUED, status(a))
+        assertEquals(0, net.opens.get())
+
+        // Just above the floor is not enough to start again after a hold.
+        freeBytes.set(FreeSpacePolicy.FLOOR_BYTES + 1)
+        run { engine.onWoken() }
+        assertTrue(engine.waitingForSpace.value)
+
+        freeBytes.set(FreeSpacePolicy.FLOOR_BYTES + FreeSpacePolicy.RESUME_MARGIN_BYTES)
+        run { engine.onWoken() }
+        waitUntil("a downloaded once space is back") { downloaded(a) && !engine.waitingForSpace.value }
+        waitUntil("nothing left to wake for") { wake.current == null }
+    }
+}
+
+/** Records the wakes the engine plans, as the real scheduler would keep them. */
+private class FakeWake : WakeScheduler {
+    @Volatile var current: WakePlanner.Wake? = null
+    val history = mutableListOf<WakePlanner.Wake?>()
+
+    override fun update(wanted: WakePlanner.Wake?, work: WakePlanner.Work) {
+        if (!WakePlanner.needsReschedule(current, wanted)) return
+        current = wanted
+        history += wanted
+    }
+
+    override fun jobEnded() {
+        current = null
     }
 }

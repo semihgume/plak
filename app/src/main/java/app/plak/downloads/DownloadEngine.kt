@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.PowerManager
+import android.os.StatFs
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -69,6 +71,14 @@ import java.util.concurrent.ConcurrentHashMap
  * - **Failures**: Media3 does not retry by itself here; [RetryPolicy] decides, and a download
  *   waiting for its next attempt is parked as stopped ([DownloadStates.STOP_REASON_RETRY_WAIT]),
  *   which survives a process death and is resumed at the next start.
+ * - **In the background**: while downloads are unfinished, [wake] keeps a job scheduled
+ *   ([WakePlanner], [DownloadWakeJob]) that brings the process back when the required network is
+ *   there, also after a process death, a reboot or an update. The process start resumes the
+ *   downloads; the job keeps the process alive while they run.
+ * - **Free space**: while less than [FreeSpacePolicy] allows is free on the volume of the
+ *   download cache ([freeBytes]), the manager is paused: nothing new starts, what is there stays,
+ *   nothing counts as failed, and the owner is told once ([waitingForSpace], a notification).
+ *   Each reconciliation, wake and app start looks again, and so does the progress ticker.
  * - **Deletion**: removing a Media3 download deletes its bytes through
  *   [AudioCaches.removeDownload]; bytes no download owns are deleted by [reconcile].
  * - **Artwork**: each [reconcile] also tells [artwork] the thumbnails of the wanted songs, which
@@ -87,6 +97,8 @@ class DownloadEngine(
     private val retryPolicy: RetryPolicy = RetryPolicy(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val artwork: OfflineArtwork? = null,
+    private val freeBytes: () -> Long = { StatFs(context.filesDir.path).availableBytes },
+    private val wake: WakeScheduler? = JobWakeScheduler(context),
 ) : Downloads {
     private val main = Dispatchers.Main.immediate
 
@@ -108,6 +120,14 @@ class DownloadEngine(
     /** Counted failed attempts per song since its last success or manual retry. Main thread only. */
     private val attempts = HashMap<String, Int>()
     private val retryJobs = HashMap<String, Job>()
+
+    /** When each parked retry is due (wall clock), for planning the wake. Main thread only. */
+    private val retryDueAt = HashMap<String, Long>()
+
+    /** Downloads are paused for lack of free space (and the owner was told). Main thread only. */
+    private var spaceHeld = false
+    private val spaceFlow = MutableStateFlow(false)
+    private var ticks = 0
     private val ready = CompletableDeferred<Unit>()
     private val reconcileLock = Mutex()
     private var reconciled = false
@@ -126,18 +146,22 @@ class DownloadEngine(
 
     override val states: StateFlow<Map<String, DownloadState>> = statesFlow.asStateFlow()
 
+    override val waitingForSpace: StateFlow<Boolean> = spaceFlow.asStateFlow()
+
     @OptIn(FlowPreview::class)
     @MainThread
     fun start() {
         manager.addListener(listener)
         // Media3 starts paused and only its service resumes; downloads must also run while the
         // service may not be started (Android's limits on starting services from the background).
-        manager.resumeDownloads()
+        // A phone already short of space stays paused until the index is loaded and checked.
+        if (FreeSpacePolicy.mayDownload(readFreeBytes(), 0L, holding = false)) manager.resumeDownloads()
         scope.launch(main) {
             settings.downloadOnWifiOnly.drop(1).collect { wifiOnly ->
                 manager.requirements = requirementsFor(wifiOnly)
                 AppLog.i(TAG, "downloads now use ${networkName(wifiOnly)}")
                 artwork?.retry()
+                syncWake()
             }
         }
         scope.launch {
@@ -156,6 +180,7 @@ class DownloadEngine(
         retryJobs.values.forEach { it.cancel() }
         retryJobs.clear()
         ticker?.cancel()
+        if (spaceHeld) DownloadNotification.cancel(context, DownloadNotification.NO_SPACE_ID)
         releaseWakeLock()
         manager.release()
     }
@@ -203,6 +228,7 @@ class DownloadEngine(
             AppLog.i(TAG, "retry requested: $videoId")
             attempts.remove(videoId)
             restart(download.request)
+            checkSpace()
             publish()
             ensureService()
         }
@@ -217,6 +243,7 @@ class DownloadEngine(
                 attempts.remove(it.request.id)
                 restart(it.request)
             }
+            checkSpace()
             publish()
             ensureService()
         }
@@ -323,6 +350,13 @@ class DownloadEngine(
     @MainThread
     private fun apply(plan: DownloadPlanner.Plan, songs: Map<String, Song>) {
         val now = clock()
+        // Hold before adding anything on a phone already short of space, so no transfer starts
+        // in the moment before checkSpace() below; it then records the hold or lifts it.
+        if (!spaceHeld && (plan.add.isNotEmpty() || plan.redownload.isNotEmpty()) &&
+            !FreeSpacePolicy.mayDownload(readFreeBytes(), 0L, holding = false)
+        ) {
+            manager.pauseDownloads()
+        }
         for (id in plan.add) {
             val song = songs[id]
             if (song == null) {
@@ -349,6 +383,7 @@ class DownloadEngine(
             attempts.remove(id)
             restart(download.request)
         }
+        checkSpace()
         publish()
         if (plan.add.isNotEmpty() || plan.remove.isNotEmpty() || plan.redownload.isNotEmpty()) ensureService()
     }
@@ -377,6 +412,7 @@ class DownloadEngine(
             // A song pinned again while its removal ran is already back in the model as queued.
             if (model[id]?.state == Download.STATE_REMOVING || model[id] === download) model.remove(id)
             retryJobs.remove(id)?.cancel()
+            retryDueAt.remove(id)
             attempts.remove(id)
             decoded.remove(id)
             publish()
@@ -420,9 +456,11 @@ class DownloadEngine(
         )
         // Retries that were waiting when the process ended: try them now.
         parked.forEach { manager.setStopReason(it.request.id, Download.STOP_REASON_NONE) }
+        checkSpace()
         publish()
         ready.complete(Unit)
         ensureService()
+        syncWake()
     }
 
     @MainThread
@@ -446,6 +484,13 @@ class DownloadEngine(
     @MainThread
     private fun onFailed(download: Download, failure: RetryPolicy.Failure, detail: String) {
         val id = download.request.id
+        if (failure != RetryPolicy.Failure.UNPLAYABLE && !FreeSpacePolicy.mayDownload(readFreeBytes(), 0L, holding = false)) {
+            // Most likely the phone filled up: wait for space instead of using up attempts.
+            AppLog.w(TAG, "download stopped: $id (${failure.name.lowercase()}: $detail); the phone is short of free space, not counted")
+            restart(download.request)
+            checkSpace()
+            return
+        }
         val before = attempts[id] ?: 0
         when (val decision = retryPolicy.decide(failure, before, networkAvailable())) {
             is RetryPolicy.Decision.RetryAfter -> {
@@ -472,9 +517,11 @@ class DownloadEngine(
         manager.addDownload(request, DownloadStates.STOP_REASON_RETRY_WAIT)
         model[id] = placeholder(request, Download.STATE_STOPPED, DownloadStates.STOP_REASON_RETRY_WAIT)
         retryJobs.remove(id)?.cancel()
+        retryDueAt[id] = clock() + delayMs
         retryJobs[id] = scope.launch(main) {
             delay(delayMs)
             retryJobs.remove(id)
+            retryDueAt.remove(id)
             val current = model[id] ?: return@launch
             if (current.state == Download.STATE_STOPPED && current.stopReason == DownloadStates.STOP_REASON_RETRY_WAIT) {
                 manager.setStopReason(id, Download.STOP_REASON_NONE)
@@ -487,6 +534,7 @@ class DownloadEngine(
     @MainThread
     private fun restart(request: DownloadRequest) {
         retryJobs.remove(request.id)?.cancel()
+        retryDueAt.remove(request.id)
         manager.addDownload(request)
         model[request.id] = placeholder(request, Download.STATE_QUEUED)
     }
@@ -499,6 +547,7 @@ class DownloadEngine(
         for ((id, download) in model) DownloadStates.toUi(download.state, download.percentDownloaded)?.let { states[id] = it }
         if (states != statesFlow.value) statesFlow.value = states
         modelFlow.value = HashMap(model)
+        syncWake()
     }
 
     /** While something downloads: publishes its progress every [TICK_MS] and holds a wake lock. */
@@ -517,6 +566,7 @@ class DownloadEngine(
                         }
                     }
                     if (states != statesFlow.value) statesFlow.value = states
+                    if (++ticks % SPACE_CHECK_TICKS == 0) checkSpace()
                     ensureService()
                 }
             } finally {
@@ -555,7 +605,7 @@ class DownloadEngine(
      */
     @MainThread
     private fun ensureService() {
-        if (PlakDownloadService.isRunning) return
+        if (PlakDownloadService.isRunning || spaceHeld) return
         if (model.values.none { DownloadStates.needsService(it.state) }) return
         val now = clock()
         if (now - serviceStartRefusedAt < SERVICE_RETRY_MS) return
@@ -565,6 +615,130 @@ class DownloadEngine(
             serviceStartRefusedAt = now
             AppLog.w(TAG, "download service cannot start now (${e.javaClass.simpleName}); downloads go on while Plak runs")
         }
+    }
+
+    // --- free space ---
+
+    /**
+     * Pauses the downloads when the phone is short of free space ([FreeSpacePolicy]) and
+     * resumes them when space is back or nothing is left to download.
+     */
+    @MainThread
+    private fun checkSpace() {
+        val pending = model.values.filter {
+            it.state == Download.STATE_QUEUED || it.state == Download.STATE_DOWNLOADING || it.state == Download.STATE_RESTARTING
+        }
+        val free = if (pending.isEmpty()) Long.MAX_VALUE else readFreeBytes()
+        val needed = FreeSpacePolicy.neededBytes(
+            pending.sortedByDescending { it.state == Download.STATE_DOWNLOADING }
+                .map { FreeSpacePolicy.Transfer(it.contentLength, it.bytesDownloaded) },
+            MAX_PARALLEL,
+        )
+        if (pending.isEmpty() || FreeSpacePolicy.mayDownload(free, needed, spaceHeld)) {
+            if (spaceHeld) {
+                spaceHeld = false
+                spaceFlow.value = false
+                manager.resumeDownloads()
+                DownloadNotification.cancel(context, DownloadNotification.NO_SPACE_ID)
+                AppLog.i(
+                    TAG,
+                    if (pending.isEmpty()) "no download waits for free space any more" else "free space is back (${mb(free)} free): ${pending.size} download(s) go on",
+                )
+                ensureService()
+                syncWake()
+            } else if (manager.downloadsPaused) {
+                manager.resumeDownloads()
+            }
+        } else if (!spaceHeld) {
+            spaceHeld = true
+            spaceFlow.value = true
+            manager.pauseDownloads()
+            AppLog.w(
+                TAG,
+                "not enough free space: ${mb(free)} free, ${mb(needed)} about to be written, " +
+                    "${mb(FreeSpacePolicy.FLOOR_BYTES)} kept free; ${pending.size} download(s) wait",
+            )
+            DownloadNotification.post(context, DownloadNotification.NO_SPACE_ID, DownloadNotification.buildNoSpace(context, pending.size))
+            syncWake()
+        }
+    }
+
+    /** Free bytes on the download cache's volume; a failed read does not hold the downloads. */
+    private fun readFreeBytes(): Long = try {
+        freeBytes()
+    } catch (e: RuntimeException) {
+        AppLog.w(TAG, "free space unknown: ${e.javaClass.simpleName}")
+        Long.MAX_VALUE
+    }
+
+    // --- waking in the background ---
+
+    /** What is left of the downloads, as [WakePlanner] sees it. */
+    @MainThread
+    fun wakeWork(): WakePlanner.Work {
+        var runnable = 0
+        val retries = ArrayList<Long>()
+        val now = clock()
+        for ((id, download) in model) {
+            when {
+                download.state == Download.STATE_QUEUED || download.state == Download.STATE_DOWNLOADING ||
+                    download.state == Download.STATE_RESTARTING -> runnable++
+                download.state == Download.STATE_STOPPED && download.stopReason == DownloadStates.STOP_REASON_RETRY_WAIT ->
+                    retries += retryDueAt[id] ?: now
+            }
+        }
+        return WakePlanner.Work(runnable, retries, spaceHeld, PlakDownloadService.isRunning)
+    }
+
+    /** Keeps the scheduled wake equal to the plan. Not while the wake job runs: it plans when it ends. */
+    @MainThread
+    private fun syncWake(notBeforeDelayMs: Long = 0L) {
+        val scheduler = wake ?: return
+        // Before the index is loaded the model is incomplete; a wake kept from earlier stays.
+        if (DownloadWakeJob.isRunning || !ready.isCompleted) return
+        val work = wakeWork()
+        val now = clock()
+        scheduler.update(WakePlanner.plan(work, settings.downloadOnWifiOnly.value, now, now + notBeforeDelayMs), work)
+    }
+
+    /** The download service started or stopped. */
+    @MainThread
+    fun onServiceStateChanged() {
+        // Media3 resumes the manager when a process creates its first service.
+        if (spaceHeld) manager.pauseDownloads()
+        syncWake()
+    }
+
+    /** The wake job ended; plans the next wake, no earlier than [notBeforeDelayMs] from now. */
+    @MainThread
+    fun onWakeJobEnded(notBeforeDelayMs: Long) {
+        wake?.jobEnded()
+        syncWake(notBeforeDelayMs)
+    }
+
+    /**
+     * The system started the wake job: waits for the index, then reconciles, which also
+     * looks at the free space and hands the kept artwork its list.
+     */
+    suspend fun onWoken() {
+        if (withTimeoutOrNull(WOKEN_READY_TIMEOUT_MS) { ready.await() } == null) {
+            AppLog.w(TAG, "woken, but the download index is not ready")
+            return
+        }
+        val work = withContext(main) { wakeWork() }
+        AppLog.i(
+            TAG,
+            "woken: ${work.runnable} to download, ${work.retryDueAtMs.size} waiting to retry" +
+                (if (work.waitingForSpace) ", waiting for free space" else "") +
+                (if (work.pending == 0) "; nothing to do" else ""),
+        )
+        reconcileSafely("woken by the system")
+    }
+
+    /** Waits up to [timeoutMs] until the kept artwork has nothing left it can do now. */
+    suspend fun awaitArtwork(timeoutMs: Long) {
+        val idle = artwork?.idle ?: return
+        withTimeoutOrNull(timeoutMs) { idle.first { it } }
     }
 
     // --- helpers ---
@@ -642,6 +816,10 @@ class DownloadEngine(
         const val TICK_MS = 500L
 
         private const val READY_TIMEOUT_MS = 5_000L
+        private const val WOKEN_READY_TIMEOUT_MS = 30_000L
+
+        /** The progress ticker looks at the free space every this many ticks. */
+        private const val SPACE_CHECK_TICKS = 10
         private const val SERVICE_RETRY_MS = 60_000L
         private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60_000L
         private const val WAKE_LOCK_REFRESH_MS = 60_000L
