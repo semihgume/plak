@@ -432,6 +432,21 @@
     <string name="close_search">Close search</string>
     <string name="list_no_matches">No songs match “%1$s”.</string>
 
+    <!-- New releases of followed artists -->
+    <string name="followed_releases">New from your artists</string>
+    <string name="followed_releases_years">Albums and singles of %1$d–%2$d</string>
+    <string name="followed_releases_none_followed">New albums and singles of the artists you follow appear here. Open an artist and choose Follow.</string>
+    <string name="followed_releases_empty">Nothing new from the artists you follow in %1$d–%2$d.</string>
+    <plurals name="followed_releases_progress">
+        <item quantity="one">Loaded %1$d of %2$d artist</item>
+        <item quantity="other">Loaded %1$d of %2$d artists</item>
+    </plurals>
+    <plurals name="followed_releases_failed">
+        <item quantity="one">Could not load %d artist.</item>
+        <item quantity="other">Could not load %d artists.</item>
+    </plurals>
+    <string name="release_kind_album">Album</string>
+
     <!-- Listening statistics -->
     <string name="stats">Statistics</string>
     <string name="stats_period_week">7 days</string>

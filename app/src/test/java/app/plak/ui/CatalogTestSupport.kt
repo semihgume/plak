@@ -36,7 +36,12 @@ internal class FakeCatalog : CatalogApi {
     override suspend fun search(query: String, filter: SearchFilter): SearchPage = error("unused")
     override suspend fun searchContinuation(continuation: String): SearchPage = error("unused")
     override suspend fun searchSuggestions(input: String): SearchSuggestions = error("unused")
-    override suspend fun artist(browseId: String): ArtistPage = error("unused")
+    var artistHandler: suspend (String) -> ArtistPage = { error("artist not set") }
+
+    override suspend fun artist(browseId: String): ArtistPage {
+        calls += "artist:$browseId"
+        return artistHandler(browseId)
+    }
     override suspend fun artistAlbums(more: ShelfMore.Albums): List<AlbumItem> = error("unused")
 
     override suspend fun album(browseId: String): AlbumPage {

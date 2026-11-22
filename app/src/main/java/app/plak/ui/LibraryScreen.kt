@@ -48,7 +48,7 @@ import app.plak.sorting.PlaylistSort
 import app.plak.sorting.PlaylistSortKey
 
 /**
- * The Library tab: liked songs, recently played, downloads, saved albums, followed artists, then the playlists with "New playlist" at
+ * The Library tab: liked songs, recently played, downloads, saved albums, followed artists and their new releases, then the playlists with "New playlist" at
  * their head; the top bar's sort button orders the playlists. [likedCount] and [playlists] are
  * null while loading.
  */
@@ -71,6 +71,8 @@ fun LibraryScreen(
     /** Followed artists; null while loading. */
     artistCount: Int?,
     onOpenArtists: () -> Unit,
+    /** The recent releases of the followed artists; its row shows only while some artist is followed. */
+    onOpenReleases: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -139,6 +141,15 @@ fun LibraryScreen(
                     subtitle = artistCount?.let { pluralStringResource(R.plurals.artist_count, it, it) },
                     onClick = onOpenArtists,
                 ) { IconTile(R.drawable.ic_artist) }
+            }
+            if (artistCount != null && artistCount > 0) {
+                item(key = "releases") {
+                    LibraryRow(
+                        title = stringResource(R.string.followed_releases),
+                        subtitle = null,
+                        onClick = onOpenReleases,
+                    ) { IconTile(R.drawable.ic_new_releases) }
+                }
             }
             item(key = "stats") {
                 LibraryRow(

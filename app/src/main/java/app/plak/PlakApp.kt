@@ -31,6 +31,7 @@ import app.plak.playback.SongPlayedListener
 import app.plak.playback.YouTubeDataSource
 import app.plak.playback.systemTimerClock
 import app.plak.playback.cache.AudioCaches
+import app.plak.releases.ArtistReleaseCache
 import app.plak.search.PrefsSearchHistoryStorage
 import app.plak.search.SearchHistory
 import app.plak.settings.AppSettings
@@ -185,6 +186,9 @@ class AppContainer(context: Context) {
 
     /** The equalizer's saved settings and what the phone's equalizer can do. */
     val equalizer = EqualizerStore(context)
+
+    /** Followed artists' releases for the "new from your artists" page, kept in memory for a while. */
+    val artistReleases = ArtistReleaseCache(innerTube, android.os.SystemClock::elapsedRealtime)
 
     /**
      * Told by the playback service once per playthrough that a song was really played (see

@@ -430,6 +430,21 @@
     <string name="close_search">Aramayı kapat</string>
     <string name="list_no_matches">“%1$s” ile eşleşen şarkı yok.</string>
 
+    <!-- Takip edilen sanatçıların yeni çıkanları -->
+    <string name="followed_releases">Takip ettiklerinizden yeni</string>
+    <string name="followed_releases_years">%1$d–%2$d yıllarında çıkan albüm ve single\'lar</string>
+    <string name="followed_releases_none_followed">Takip ettiğiniz sanatçıların yeni albüm ve single\'ları burada görünür. Bir sanatçıyı açıp “Takip et”e dokunun.</string>
+    <string name="followed_releases_empty">Takip ettiğiniz sanatçılardan %1$d–%2$d yıllarında yeni bir şey çıkmamış.</string>
+    <plurals name="followed_releases_progress">
+        <item quantity="one">%1$d / %2$d sanatçı yüklendi</item>
+        <item quantity="other">%1$d / %2$d sanatçı yüklendi</item>
+    </plurals>
+    <plurals name="followed_releases_failed">
+        <item quantity="one">%d sanatçı yüklenemedi.</item>
+        <item quantity="other">%d sanatçı yüklenemedi.</item>
+    </plurals>
+    <string name="release_kind_album">Albüm</string>
+
     <!-- Dinleme istatistikleri -->
     <string name="stats">İstatistikler</string>
     <string name="stats_period_week">7 gün</string>

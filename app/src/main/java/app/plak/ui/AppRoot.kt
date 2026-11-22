@@ -435,6 +435,7 @@ fun AppRoot(
                                 onOpenAlbums = dropUnlessResumed { navController.navigate(SavedAlbumsRoute) },
                                 artistCount = followedArtists?.size,
                                 onOpenArtists = dropUnlessResumed { navController.navigate(FollowedArtistsRoute) },
+                                onOpenReleases = dropUnlessResumed { navController.navigate(FollowedReleasesRoute) },
                                 onOpenPlaylist = { id ->
                                     // Like dropUnlessResumed: a double tap opens it once.
                                     if (entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
@@ -581,6 +582,19 @@ fun AppRoot(
                                 onBack = dropUnlessResumed { navController.popBackStack() },
                                 onOpen = { id -> navController.openFrom(entry, ArtistRoute(id)) },
                                 onUnfollow = { artist -> collections.unfollowArtist(artist.browseId, artist.name) },
+                            )
+                        }
+                        composable<FollowedReleasesRoute> { entry ->
+                            val releasesVm: FollowedReleasesViewModel = viewModel(factory = FollowedReleasesViewModel.Factory)
+                            val feed by releasesVm.state.collectAsStateWithLifecycle()
+                            val savedAlbumIds by collections.savedAlbumIds.collectAsStateWithLifecycle()
+                            FollowedReleasesScreen(
+                                feed = feed,
+                                savedAlbumIds = savedAlbumIds,
+                                onBack = dropUnlessResumed { navController.popBackStack() },
+                                onRefresh = releasesVm::refresh,
+                                onRetryFailed = releasesVm::retryFailed,
+                                onOpen = { id -> navController.openFrom(entry, AlbumRoute(id)) },
                             )
                         }
                         composable<PlaylistRoute> {
