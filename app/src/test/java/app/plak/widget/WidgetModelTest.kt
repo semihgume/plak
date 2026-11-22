@@ -1,5 +1,6 @@
 package app.plak.widget
 
+import app.plak.widget.WidgetLayout.Shape
 import app.plak.innertube.Song
 import app.plak.widget.WidgetCommands.Route
 import org.junit.Assert.assertEquals
@@ -76,17 +77,19 @@ class WidgetModelTest {
 
     @Test
     fun `typical phone sizes`() {
-        // 4x1 in portrait: one row with all four buttons.
-        assertEquals(WidgetLayout(tall = false, allButtons = true), WidgetLayout.forSize(276, 102))
-        // 3x1: one row, play and next only.
-        assertEquals(WidgetLayout(tall = false, allButtons = false), WidgetLayout.forSize(203, 102))
-        // 4x2 in portrait and landscape: buttons below.
-        assertEquals(WidgetLayout(tall = true, allButtons = true), WidgetLayout.forSize(276, 220))
-        assertEquals(WidgetLayout(tall = true, allButtons = true), WidgetLayout.forSize(554, 116))
+        // 4x1 in portrait: the artwork fills the row, all four buttons under the texts.
+        assertEquals(WidgetLayout(Shape.SIDE, allButtons = true), WidgetLayout.forSize(276, 102))
+        // 3x1: the same with play and next only.
+        assertEquals(WidgetLayout(Shape.SIDE, allButtons = false), WidgetLayout.forSize(203, 102))
+        // 2x1: too narrow for the big artwork; the slim row with play and next.
+        assertEquals(WidgetLayout(Shape.ROW, allButtons = false), WidgetLayout.forSize(130, 102))
+        // 4x2 in portrait: buttons below; in landscape it is one tall row.
+        assertEquals(WidgetLayout(Shape.TALL, allButtons = true), WidgetLayout.forSize(276, 220))
+        assertEquals(WidgetLayout(Shape.SIDE, allButtons = true), WidgetLayout.forSize(554, 116))
         // 2x2: buttons below, play and next only.
-        assertEquals(WidgetLayout(tall = true, allButtons = false), WidgetLayout.forSize(130, 220))
-        // 4x1 in landscape: one wide row.
-        assertEquals(WidgetLayout(tall = false, allButtons = true), WidgetLayout.forSize(554, 51))
+        assertEquals(WidgetLayout(Shape.TALL, allButtons = false), WidgetLayout.forSize(130, 220))
+        // 4x1 in landscape: one slim wide row.
+        assertEquals(WidgetLayout(Shape.ROW, allButtons = true), WidgetLayout.forSize(554, 51))
     }
 
     @Test
@@ -119,7 +122,7 @@ class WidgetModelTest {
     @Test
     fun `legacy size without options is the default one-row widget`() {
         val size = WidgetLayout.legacySize(true, 0, 0, 0, 0)
-        assertEquals(WidgetLayout(tall = false, allButtons = true), WidgetLayout.forSize(size.width, size.height))
+        assertEquals(WidgetLayout(Shape.ROW, allButtons = true), WidgetLayout.forSize(size.width, size.height))
     }
 
     // --- artwork ---

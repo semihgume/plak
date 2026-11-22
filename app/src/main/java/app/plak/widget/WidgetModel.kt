@@ -102,21 +102,29 @@ object WidgetCommands {
 }
 
 /**
- * Which arrangement the widget uses at a size: a single row (artwork, texts, buttons on the
- * right) or, from [TALL_MIN_HEIGHT_DP] up, the artwork and texts above a row of buttons. Like
- * and previous are left out when the width cannot hold all four buttons beside the texts.
+ * Which arrangement the widget uses at a size, and whether like and previous fit beside or
+ * below the texts (they are left out when the width cannot hold all four buttons).
  */
-data class WidgetLayout(val tall: Boolean, val allButtons: Boolean) {
+data class WidgetLayout(val shape: Shape, val allButtons: Boolean) {
+
+    enum class Shape {
+        /** A slim single row: small artwork, texts, buttons on the right. */
+        ROW,
+
+        /** One tall row (most launchers' 4x1): the artwork fills the height, texts above the buttons beside it. */
+        SIDE,
+
+        /** Two rows or more: a big artwork and the texts, the buttons in a row below. */
+        TALL,
+    }
+
     /** The size a widget must have for this layout; the keys of the size-mapped RemoteViews. */
     val minSizeDp: SizeDp
-        get() = SizeDp(
-            width = when {
-                !allButtons -> MIN_WIDTH_DP
-                tall -> TALL_ALL_BUTTONS_MIN_WIDTH_DP
-                else -> ROW_ALL_BUTTONS_MIN_WIDTH_DP
-            },
-            height = if (tall) TALL_MIN_HEIGHT_DP else MIN_HEIGHT_DP,
-        )
+        get() = when (shape) {
+            Shape.ROW -> SizeDp(if (allButtons) ROW_ALL_BUTTONS_MIN_WIDTH_DP else MIN_WIDTH_DP, MIN_HEIGHT_DP)
+            Shape.SIDE -> SizeDp(if (allButtons) SIDE_ALL_BUTTONS_MIN_WIDTH_DP else SIDE_MIN_WIDTH_DP, SIDE_MIN_HEIGHT_DP)
+            Shape.TALL -> SizeDp(if (allButtons) TALL_ALL_BUTTONS_MIN_WIDTH_DP else MIN_WIDTH_DP, TALL_MIN_HEIGHT_DP)
+        }
 
     data class SizeDp(val width: Int, val height: Int)
 
@@ -126,14 +134,24 @@ data class WidgetLayout(val tall: Boolean, val allButtons: Boolean) {
         const val MIN_HEIGHT_DP = 40
 
         /**
-         * From this height the buttons move below the artwork. A 4x1 widget is about 102 dp
-         * high on a phone in portrait, a 4x2 one about 116 dp in landscape and 220 dp in portrait.
+         * From this height the artwork fills the row and the buttons sit under the texts: two
+         * text lines, a 40 dp button row and the padding need about 94 dp. Measured on a Mi 8
+         * (2026-11-22): a 4x1 widget is about 102 dp high and 276 dp wide in portrait.
          */
-        const val TALL_MIN_HEIGHT_DP = 110
+        const val SIDE_MIN_HEIGHT_DP = 90
+
+        /** Beside an artwork of up to about 90 dp, play and next still need their own width. */
+        const val SIDE_MIN_WIDTH_DP = 190
+
+        /** Four buttons beside the artwork (they share what the artwork leaves). */
+        const val SIDE_ALL_BUTTONS_MIN_WIDTH_DP = 250
+
+        /** From this height the buttons move below the artwork (a 4x2 widget is about 220 dp high in portrait). */
+        const val TALL_MIN_HEIGHT_DP = 160
 
         /**
-         * In the single row, four 40 dp buttons, a 48 dp artwork and padding leave a little over
-         * 60 dp for the texts at this width (a 4x1 widget is about 276 dp wide in portrait).
+         * In the slim row, four 40 dp buttons, a 48 dp artwork and padding leave a little over
+         * 60 dp for the texts at this width.
          */
         const val ROW_ALL_BUTTONS_MIN_WIDTH_DP = 270
 
@@ -141,17 +159,20 @@ data class WidgetLayout(val tall: Boolean, val allButtons: Boolean) {
         const val TALL_ALL_BUTTONS_MIN_WIDTH_DP = 200
 
         /** Every layout, for the size-mapped RemoteViews of Android 12+. */
-        val ALL: List<WidgetLayout> = listOf(
-            WidgetLayout(tall = false, allButtons = false),
-            WidgetLayout(tall = false, allButtons = true),
-            WidgetLayout(tall = true, allButtons = false),
-            WidgetLayout(tall = true, allButtons = true),
-        )
+        val ALL: List<WidgetLayout> = Shape.entries.flatMap { listOf(WidgetLayout(it, false), WidgetLayout(it, true)) }
 
         fun forSize(widthDp: Int, heightDp: Int): WidgetLayout {
-            val tall = heightDp >= TALL_MIN_HEIGHT_DP
-            val allButtons = widthDp >= if (tall) TALL_ALL_BUTTONS_MIN_WIDTH_DP else ROW_ALL_BUTTONS_MIN_WIDTH_DP
-            return WidgetLayout(tall, allButtons)
+            val shape = when {
+                heightDp >= TALL_MIN_HEIGHT_DP -> Shape.TALL
+                heightDp >= SIDE_MIN_HEIGHT_DP && widthDp >= SIDE_MIN_WIDTH_DP -> Shape.SIDE
+                else -> Shape.ROW
+            }
+            val allButtons = widthDp >= when (shape) {
+                Shape.ROW -> ROW_ALL_BUTTONS_MIN_WIDTH_DP
+                Shape.SIDE -> SIDE_ALL_BUTTONS_MIN_WIDTH_DP
+                Shape.TALL -> TALL_ALL_BUTTONS_MIN_WIDTH_DP
+            }
+            return WidgetLayout(shape, allButtons)
         }
 
         /**
@@ -172,7 +193,7 @@ data class WidgetLayout(val tall: Boolean, val allButtons: Boolean) {
 
 /** The artwork bitmap handed to the widget. */
 object WidgetArtwork {
-    /** The largest the artwork is drawn, in the tall layout (see `widget_tall.xml`). */
+    /** The largest the artwork is drawn (see `widget_side.xml` and `widget_tall.xml`). */
     const val MAX_DISPLAY_DP = 120
 
     /**

@@ -13,7 +13,7 @@ import app.plak.R
 import app.plak.ui.MainActivity
 
 /**
- * Builds the widget's [RemoteViews] for a [WidgetContent]: `widget_row.xml` or `widget_tall.xml`
+ * Builds the widget's [RemoteViews] for a [WidgetContent]: `widget_row.xml`, `widget_side.xml` or `widget_tall.xml`
  * per [WidgetLayout], the texts, icons and button actions. Every button sends a broadcast to
  * [WidgetActionReceiver] (not exported), each with its own request code so the four do not
  * collapse into one pending intent; a tap anywhere else opens the app.
@@ -29,7 +29,14 @@ internal class WidgetViews(private val context: Context) {
     )
 
     fun single(content: WidgetContent, artwork: Bitmap?, layout: WidgetLayout): RemoteViews {
-        val views = RemoteViews(context.packageName, if (layout.tall) R.layout.widget_tall else R.layout.widget_row)
+        val views = RemoteViews(
+            context.packageName,
+            when (layout.shape) {
+                WidgetLayout.Shape.ROW -> R.layout.widget_row
+                WidgetLayout.Shape.SIDE -> R.layout.widget_side
+                WidgetLayout.Shape.TALL -> R.layout.widget_tall
+            },
+        )
         views.setOnClickPendingIntent(android.R.id.background, openApp())
         if (artwork != null) {
             views.setImageViewBitmap(R.id.widget_art, artwork)
@@ -41,7 +48,7 @@ internal class WidgetViews(private val context: Context) {
                 views.setTextViewText(R.id.widget_title, context.getString(R.string.widget_nothing_playing))
                 views.setTextViewText(R.id.widget_artist, context.getString(R.string.app_name))
                 for (id in BUTTONS) views.setViewVisibility(id, View.GONE)
-                if (layout.tall) views.setViewVisibility(R.id.widget_buttons, View.GONE)
+                if (layout.shape != WidgetLayout.Shape.ROW) views.setViewVisibility(R.id.widget_buttons, View.GONE)
             }
             is WidgetContent.NowPlaying -> fill(views, content, layout)
         }
