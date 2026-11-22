@@ -348,6 +348,42 @@
         <item quantity="one">%d song left</item>
         <item quantity="other">%d songs left</item>
     </plurals>
+    <!-- Saved albums and followed artists in the library -->
+    <string name="saved_albums">Albums</string>
+    <string name="followed_artists">Artists</string>
+    <plurals name="album_count">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
+    <plurals name="artist_count">
+        <item quantity="one">%d artist</item>
+        <item quantity="other">%d artists</item>
+    </plurals>
+    <string name="saved_albums_empty">Albums you save appear here and play without a connection once downloaded. Open an album and choose Save to library.</string>
+    <string name="followed_artists_empty">Artists you follow appear here. Open an artist and choose Follow.</string>
+    <string name="album_in_library">In your library</string>
+    <string name="remove_from_library">Remove from library</string>
+    <string name="remove_album_title">Remove album?</string>
+    <string name="remove_album_text">“%1$s” will be removed from your library. If it is downloaded, its songs are deleted from this phone unless they are downloaded for another reason.</string>
+    <string name="remove_album_downloads_text">The songs of “%1$s” will be deleted from this phone, unless they are downloaded for another reason. The album stays in your library.</string>
+    <string name="follow">Follow</string>
+    <string name="following">Following</string>
+    <string name="unfollow">Unfollow</string>
+    <string name="album_saved_message">Saved to your library: %1$s</string>
+    <string name="album_removed_message">Removed from your library: %1$s</string>
+    <string name="artist_followed_message">Following %1$s</string>
+    <string name="artist_unfollowed_message">Unfollowed %1$s</string>
+    <string name="kept_with_album">Downloaded with an album</string>
+    <string name="kept_with_album_message">“%1$s” is downloaded with an album. Turn off that album’s download to remove it.</string>
+    <string name="sort_followed">Date followed</string>
+    <plurals name="restore_albums_added">
+        <item quantity="one">%d album added</item>
+        <item quantity="other">%d albums added</item>
+    </plurals>
+    <plurals name="restore_artists_added">
+        <item quantity="one">%d followed artist added</item>
+        <item quantity="other">%d followed artists added</item>
+    </plurals>
     <!-- Sorting and searching inside a library list -->
     <string name="sort_button_description">Order: %1$s</string>
     <string name="sort_key_direction">%1$s, %2$s</string>

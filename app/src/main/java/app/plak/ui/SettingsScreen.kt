@@ -291,6 +291,8 @@ private fun importSummaryLine(item: ImportSummaryItem, count: Int): String = plu
         ImportSummaryItem.LIKED_ADDED -> R.plurals.restore_liked_added
         ImportSummaryItem.PLAYLISTS_ADDED -> R.plurals.restore_playlists_added
         ImportSummaryItem.PLAYLISTS_SKIPPED -> R.plurals.restore_playlists_skipped
+        ImportSummaryItem.ALBUMS_ADDED -> R.plurals.restore_albums_added
+        ImportSummaryItem.ARTISTS_ADDED -> R.plurals.restore_artists_added
         ImportSummaryItem.PLAYS_ADDED -> R.plurals.restore_plays_added
         ImportSummaryItem.SONGS_ADDED -> R.plurals.restore_songs_added
         ImportSummaryItem.SONGS_UPDATED -> R.plurals.restore_songs_updated

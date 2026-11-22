@@ -7,7 +7,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
- * The local library: favorites, playlists and play history. The only entry point other code uses.
+ * The local library: favorites, playlists, play history, saved albums and followed artists. The
+ * only entry point other code uses.
  *
  * Reads come as [Flow]s that emit the current value and again after every write that changes it,
  * plus one-shot `get…` variants for callers that answer single requests (Android Auto browsing).
@@ -174,6 +175,102 @@ class LibraryRepository internal constructor(
         }
     }
 
+    // --- saved albums ---
+
+    /** Saved albums with their song counts, most recently saved first. */
+    fun savedAlbums(): Flow<List<SavedAlbumSummary>> =
+        database.invalidationTracker.createFlow(*ALBUM_LIST_TABLES)
+            .map { getSavedAlbums() }
+            .distinctUntilChanged()
+
+    suspend fun getSavedAlbums(): List<SavedAlbumSummary> = dao.savedAlbumCounts().map {
+        SavedAlbumSummary(it.browseId, it.title, it.artists, it.artistId, it.year, it.thumbnailUrl, it.songCount, it.savedAt)
+    }
+
+    /** One saved album with its songs in album order, or null while it is not saved. */
+    fun savedAlbum(browseId: String): Flow<SavedAlbum?> =
+        database.invalidationTracker.createFlow(*ALBUM_TABLES)
+            .map { getSavedAlbum(browseId) }
+            .distinctUntilChanged()
+
+    suspend fun getSavedAlbum(browseId: String): SavedAlbum? = database.withTransaction {
+        val album = dao.savedAlbum(browseId) ?: return@withTransaction null
+        SavedAlbum(
+            details = AlbumDetails(
+                album.browseId, album.title, album.artists, album.artistId, album.year, album.thumbnailUrl, album.playlistId,
+            ),
+            savedAt = album.savedAt,
+            songs = dao.savedAlbumSongs(browseId).map { it.toSong() },
+        )
+    }
+
+    fun isAlbumSaved(browseId: String): Flow<Boolean> = dao.observeIsAlbumSaved(browseId).distinctUntilChanged()
+
+    /**
+     * Saves [album] with [songs] in that order. Saving an album that is saved already replaces its
+     * details and its song list and keeps the original save time (and its download pin).
+     * @throws IllegalArgumentException if the browse id does not have the shape of one.
+     */
+    suspend fun saveAlbum(album: AlbumDetails, songs: List<Song>) {
+        val browseId = requireNotNull(catalogIdOrNull(album.browseId)) { "Not an album id" }
+        database.withTransaction {
+            val now = clock()
+            val existing = dao.savedAlbum(browseId)
+            val entity = SavedAlbumEntity(
+                browseId = browseId,
+                title = album.title,
+                artists = album.artists,
+                artistId = catalogIdOrNull(album.artistId),
+                year = album.year,
+                thumbnailUrl = album.thumbnailUrl,
+                playlistId = catalogIdOrNull(album.playlistId),
+                savedAt = existing?.savedAt ?: now,
+            )
+            if (existing == null) dao.insertSavedAlbum(entity) else dao.updateSavedAlbum(entity)
+            songs.distinctBy { it.videoId }.forEach { dao.putSong(it.toEntity(now), onlyIfNewer = false) }
+            dao.deleteSavedAlbumSongs(browseId)
+            dao.insertSavedAlbumSongs(songs.mapIndexed { i, song -> SavedAlbumSongEntity(browseId, i, song.videoId) })
+        }
+    }
+
+    /**
+     * Removes a saved album and its download pin; its songs stay in the song cache. Returns false
+     * if it was not saved.
+     */
+    suspend fun removeAlbum(browseId: String): Boolean = dao.deleteSavedAlbum(browseId) > 0
+
+    // --- followed artists ---
+
+    /** Followed artists, most recently followed first. */
+    fun followedArtists(): Flow<List<FollowedArtist>> =
+        dao.observeFollowedArtists().map { rows -> rows.map { it.toModel() } }.distinctUntilChanged()
+
+    suspend fun getFollowedArtists(): List<FollowedArtist> = dao.followedArtists().map { it.toModel() }
+
+    fun isArtistFollowed(browseId: String): Flow<Boolean> = dao.observeIsArtistFollowed(browseId).distinctUntilChanged()
+
+    /**
+     * Follows an artist. Following again updates the name and artwork and keeps the original
+     * follow time.
+     * @throws IllegalArgumentException if the browse id does not have the shape of one.
+     */
+    suspend fun followArtist(browseId: String, name: String, thumbnailUrl: String?) {
+        val id = requireNotNull(catalogIdOrNull(browseId)) { "Not an artist id" }
+        database.withTransaction {
+            val existing = dao.followedArtist(id)
+            if (existing == null) {
+                dao.insertFollowedArtist(FollowedArtistEntity(id, name, thumbnailUrl, clock()))
+            } else {
+                dao.updateFollowedArtist(existing.copy(name = name, thumbnailUrl = thumbnailUrl ?: existing.thumbnailUrl))
+            }
+        }
+    }
+
+    /** Returns false if the artist was not followed. */
+    suspend fun unfollowArtist(browseId: String): Boolean = dao.deleteFollowedArtist(browseId) > 0
+
+    private fun FollowedArtistEntity.toModel() = FollowedArtist(browseId, name, thumbnailUrl, followedAt)
+
     // --- history ---
 
     /** Distinct songs, most recently played first. */
@@ -245,17 +342,36 @@ class LibraryRepository internal constructor(
         }
     }
 
-    /** Removes every song and playlist pin. */
+    /** Saved albums pinned for download. An album removed from the library loses its pin. */
+    fun pinnedAlbumIds(): Flow<Set<String>> = dao.observePinnedAlbumIds().map { it.toSet() }.distinctUntilChanged()
+
+    /**
+     * Pins or unpins a saved album for download. Unpinning an album that is not saved does nothing.
+     * @throws AlbumNotFoundException when pinning an album that is not saved.
+     */
+    suspend fun setAlbumPinned(browseId: String, pinned: Boolean) {
+        database.withTransaction {
+            if (pinned) {
+                if (dao.savedAlbum(browseId) == null) throw AlbumNotFoundException(browseId)
+                dao.insertPinnedAlbum(PinnedAlbumEntity(browseId, clock()))
+            } else {
+                dao.deletePinnedAlbum(browseId)
+            }
+        }
+    }
+
+    /** Removes every song, playlist and album pin. */
     suspend fun unpinAll() {
         database.withTransaction {
             dao.deleteAllPinnedSongs()
             dao.deleteAllPinnedPlaylists()
+            dao.deleteAllPinnedAlbums()
         }
     }
 
     /**
      * What could make songs wanted on the phone, read from one snapshot; emits again whenever a pin,
-     * a pinned playlist's songs or the likes change (and possibly on other writes to those tables).
+     * a pinned playlist's or saved album's songs or the likes change (and possibly on other writes to those tables).
      */
     fun downloadSources(): Flow<DownloadSources> =
         database.invalidationTracker.createFlow(*DOWNLOAD_TABLES)
@@ -267,6 +383,7 @@ class LibraryRepository internal constructor(
             pinnedSongIds = dao.pinnedSongIds().toSet(),
             pinnedPlaylistSongIds = dao.pinnedPlaylistSongIds().toSet(),
             likedSongIds = dao.favoriteIds().toSet(),
+            pinnedAlbumSongIds = dao.pinnedAlbumSongIds().toSet(),
         )
     }
 
@@ -282,7 +399,8 @@ class LibraryRepository internal constructor(
     // --- maintenance ---
 
     /**
-     * Deletes cached songs that no favorite, playlist entry, history row or download pin refers to.
+     * Deletes cached songs that no favorite, playlist entry, history row, download pin or saved
+     * album refers to.
      * Never called implicitly. Returns the number of songs deleted.
      */
     suspend fun deleteUnreferencedSongs(): Int = dao.deleteUnreferencedSongs()
@@ -291,7 +409,14 @@ class LibraryRepository internal constructor(
         /** SQLite before 3.32 (minSdk 26 ships 3.18) allows at most 999 bound variables per statement. */
         internal const val MAX_QUERY_ARGS = 900
 
-        private val DOWNLOAD_TABLES = arrayOf("pinned_songs", "pinned_playlists", "playlist_songs", "favorites")
+        private val DOWNLOAD_TABLES = arrayOf(
+            "pinned_songs", "pinned_playlists", "playlist_songs", "favorites", "pinned_albums", "saved_album_songs",
+        )
+
+        /** The list shows no song metadata, so it does not follow `songs` (written on every play). */
+        private val ALBUM_LIST_TABLES = arrayOf("saved_albums", "saved_album_songs")
+
+        private val ALBUM_TABLES = arrayOf("saved_albums", "saved_album_songs", "songs")
 
         /** History is pruned to this many newest plays. */
         const val HISTORY_LIMIT = 50_000

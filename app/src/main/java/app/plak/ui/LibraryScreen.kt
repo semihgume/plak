@@ -48,7 +48,7 @@ import app.plak.sorting.PlaylistSort
 import app.plak.sorting.PlaylistSortKey
 
 /**
- * The Library tab: liked songs, recently played, downloads, then the playlists with "New playlist" at
+ * The Library tab: liked songs, recently played, downloads, saved albums, followed artists, then the playlists with "New playlist" at
  * their head; the top bar's sort button orders the playlists. [likedCount] and [playlists] are
  * null while loading.
  */
@@ -65,6 +65,12 @@ fun LibraryScreen(
     /** Kept songs in any state; null while loading. */
     downloadCount: Int?,
     onOpenDownloads: () -> Unit,
+    /** Saved albums; null while loading. */
+    albumCount: Int?,
+    onOpenAlbums: () -> Unit,
+    /** Followed artists; null while loading. */
+    artistCount: Int?,
+    onOpenArtists: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -119,6 +125,20 @@ fun LibraryScreen(
                     subtitle = downloadCount?.let { pluralStringResource(R.plurals.song_count, it, it) },
                     onClick = onOpenDownloads,
                 ) { IconTile(R.drawable.ic_download) }
+            }
+            item(key = "albums") {
+                LibraryRow(
+                    title = stringResource(R.string.saved_albums),
+                    subtitle = albumCount?.let { pluralStringResource(R.plurals.album_count, it, it) },
+                    onClick = onOpenAlbums,
+                ) { IconTile(R.drawable.ic_album) }
+            }
+            item(key = "artists") {
+                LibraryRow(
+                    title = stringResource(R.string.followed_artists),
+                    subtitle = artistCount?.let { pluralStringResource(R.plurals.artist_count, it, it) },
+                    onClick = onOpenArtists,
+                ) { IconTile(R.drawable.ic_artist) }
             }
             item(key = "stats") {
                 LibraryRow(

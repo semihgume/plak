@@ -19,7 +19,12 @@ class LibraryUiHelpersTest {
         playlistsAdded: Int = 0,
         playlistsSkipped: Int = 0,
         historyAdded: Int = 0,
-    ) = ImportResult(songsAdded, songsUpdated, favoritesAdded, favoritesUpdated, playlistsAdded, playlistsSkipped, historyAdded)
+        albumsAdded: Int = 0,
+        artistsAdded: Int = 0,
+    ) = ImportResult(
+        songsAdded, songsUpdated, favoritesAdded, favoritesUpdated, playlistsAdded, playlistsSkipped, historyAdded,
+        albumsAdded, artistsAdded,
+    )
 
     @Test
     fun `backup file name carries the ISO date`() {
@@ -38,6 +43,22 @@ class LibraryUiHelpersTest {
                 ImportSummaryItem.SONGS_ADDED to 12,
             ),
             items,
+        )
+    }
+
+    @Test
+    fun `added albums and artists are listed after the playlists`() {
+        val r = result(playlistsAdded = 1, albumsAdded = 2, artistsAdded = 3, historyAdded = 4)
+        assertTrue(r.changed)
+        assertTrue(result(artistsAdded = 1).changed)
+        assertEquals(
+            listOf(
+                ImportSummaryItem.PLAYLISTS_ADDED to 1,
+                ImportSummaryItem.ALBUMS_ADDED to 2,
+                ImportSummaryItem.ARTISTS_ADDED to 3,
+                ImportSummaryItem.PLAYS_ADDED to 4,
+            ),
+            importSummaryItems(r),
         )
     }
 

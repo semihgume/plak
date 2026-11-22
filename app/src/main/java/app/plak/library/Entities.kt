@@ -7,8 +7,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import app.plak.innertube.Song
 
-// Schema version 3 (version 1, plus the two download pin tables in 2, plus the song's artist and
-// album ids in 3). Any change to these classes needs
+// Schema version 4 (version 1, plus the two download pin tables in 2, plus the song's artist and
+// album ids in 3, plus saved albums, followed artists and album pins in 4). Any change to these classes needs
 // a new database version and a migration; see PlakDatabase and Migrations. Foreign keys to `songs` use the default NO ACTION, so a song row can only be
 // deleted once nothing references it.
 
@@ -112,6 +112,86 @@ internal data class PinnedSongEntity(
 internal data class PinnedPlaylistEntity(
     @PrimaryKey val playlistId: Long,
     val pinnedAt: Long,
+)
+
+/**
+ * An album saved to the library, stored with its songs (see [SavedAlbumSongEntity]) so that it
+ * opens without a network. Added in schema version 4. [browseId] is the album's browse id.
+ */
+@Entity(tableName = "saved_albums")
+internal data class SavedAlbumEntity(
+    @PrimaryKey val browseId: String,
+    val title: String,
+    /** The album's artists as display text. */
+    val artists: String,
+    /** Browse id of the album's first linked artist; null for compilations. */
+    val artistId: String?,
+    val year: String?,
+    val thumbnailUrl: String?,
+    /** The album's audio playlist id, when the album page gave one. */
+    val playlistId: String?,
+    val savedAt: Long,
+)
+
+/**
+ * One song of a saved album, in album order. [position] is dense 0..n-1 per album. Added in schema
+ * version 4; deleting the album deletes its rows, while the songs stay in `songs`.
+ */
+@Entity(
+    tableName = "saved_album_songs",
+    primaryKeys = ["albumId", "position"],
+    foreignKeys = [
+        ForeignKey(
+            entity = SavedAlbumEntity::class, parentColumns = ["browseId"], childColumns = ["albumId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(entity = SongEntity::class, parentColumns = ["videoId"], childColumns = ["videoId"]),
+    ],
+    indices = [Index("videoId")],
+)
+internal data class SavedAlbumSongEntity(
+    val albumId: String,
+    val position: Int,
+    val videoId: String,
+)
+
+/** An artist the user follows: a bookmark to the artist's page. Added in schema version 4. */
+@Entity(tableName = "followed_artists")
+internal data class FollowedArtistEntity(
+    @PrimaryKey val browseId: String,
+    val name: String,
+    val thumbnailUrl: String?,
+    val followedAt: Long,
+)
+
+/**
+ * A saved album whose songs are all kept on the phone. Added in schema version 4; removing the
+ * album from the library deletes its pin.
+ */
+@Entity(
+    tableName = "pinned_albums",
+    foreignKeys = [
+        ForeignKey(
+            entity = SavedAlbumEntity::class, parentColumns = ["browseId"], childColumns = ["albumId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+internal data class PinnedAlbumEntity(
+    @PrimaryKey val albumId: String,
+    val pinnedAt: Long,
+)
+
+/** A saved album with its song count, as read back for [SavedAlbumSummary]. */
+internal data class SavedAlbumCountRow(
+    val browseId: String,
+    val title: String,
+    val artists: String,
+    val artistId: String?,
+    val year: String?,
+    val thumbnailUrl: String?,
+    val savedAt: Long,
+    val songCount: Int,
 )
 
 /** A playlist slot joined with its song, as read back for [PlaylistWithSongs]. */

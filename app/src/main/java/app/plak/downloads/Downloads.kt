@@ -21,8 +21,8 @@ data class StorageUse(val downloadBytes: Long, val cacheBytes: Long, val cacheLi
 /**
  * Songs kept on the phone for playing without a network.
  *
- * A song is kept as long as something wants it: the song itself was pinned, a pinned playlist
- * contains it, or it is liked while "download liked songs" is on (a setting in
+ * A song is kept as long as something wants it: the song itself was pinned, a pinned playlist or
+ * a pinned saved album contains it, or it is liked while "download liked songs" is on (a setting in
  * [app.plak.settings.AppSettings]). The implementation works out that set, downloads what is
  * missing and deletes what nothing wants any more; callers only pin and unpin.
  *
@@ -48,13 +48,21 @@ interface Downloads {
 
     suspend fun setPlaylistPinned(playlistId: Long, pinned: Boolean)
 
+    /** Saved albums whose songs are all kept. Removing an album from the library removes its pin. */
+    fun pinnedAlbumIds(): Flow<Set<String>>
+
+    /** Songs of pinned saved albums, so a song's menu can say why it is kept. */
+    fun pinnedAlbumSongIds(): Flow<Set<String>>
+
+    suspend fun setAlbumPinned(albumId: String, pinned: Boolean)
+
     /** Tries the failed download of one song again. Does nothing if that song has not failed. */
     suspend fun retry(videoId: String)
 
     /** Tries every failed download again. */
     suspend fun retryFailed()
 
-    /** Unpins every song and playlist and turns "download liked songs" off, deleting all downloads. */
+    /** Unpins every song, playlist and album and turns "download liked songs" off, deleting all downloads. */
     suspend fun removeAll()
 
     val storage: Flow<StorageUse>
@@ -72,6 +80,9 @@ object NoDownloads : Downloads {
     override suspend fun setSongPinned(song: Song, pinned: Boolean) = Unit
     override fun pinnedPlaylistIds(): Flow<Set<Long>> = flowOf(emptySet())
     override suspend fun setPlaylistPinned(playlistId: Long, pinned: Boolean) = Unit
+    override fun pinnedAlbumIds(): Flow<Set<String>> = flowOf(emptySet())
+    override fun pinnedAlbumSongIds(): Flow<Set<String>> = flowOf(emptySet())
+    override suspend fun setAlbumPinned(albumId: String, pinned: Boolean) = Unit
     override suspend fun retry(videoId: String) = Unit
     override suspend fun retryFailed() = Unit
     override suspend fun removeAll() = Unit

@@ -22,6 +22,11 @@ import kotlinx.serialization.Serializable
 @Serializable data object RecentlyPlayedRoute
 @Serializable data class PlaylistRoute(val id: Long)
 @Serializable data object DownloadsRoute
+@Serializable data object SavedAlbumsRoute
+
+/** A saved album as stored in the library; [AlbumRoute] is the album's catalog page. */
+@Serializable data class SavedAlbumRoute(val browseId: String)
+@Serializable data object FollowedArtistsRoute
 @Serializable data object StatsRoute
 
 @Serializable data object ExploreGraph

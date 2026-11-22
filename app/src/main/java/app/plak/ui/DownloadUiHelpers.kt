@@ -11,7 +11,7 @@ import java.util.Locale
 
 /**
  * What a song's download entry offers. A song can be kept without being pinned itself (a
- * downloaded playlist contains it, or it is liked while "download liked songs" is on); removing
+ * downloaded playlist or album contains it, or it is liked while "download liked songs" is on); removing
  * the pin would then do nothing, so the entry says why the song is kept instead.
  */
 enum class SongDownloadAction {
@@ -24,14 +24,29 @@ enum class SongDownloadAction {
     /** Kept because it is liked and liked songs are downloaded. */
     KEPT_WITH_LIKED,
 
-    /** Kept, not pinned, not through likes: a downloaded playlist contains it. */
+    /** Not pinned, not through likes: a downloaded saved album contains it. */
+    KEPT_WITH_ALBUM,
+
+    /** Kept, not pinned, not through likes or an album: a downloaded playlist contains it. */
     KEPT_WITH_PLAYLIST,
 }
 
-fun songDownloadAction(pinned: Boolean, kept: Boolean, liked: Boolean, downloadLiked: Boolean): SongDownloadAction = when {
+/**
+ * @param inPinnedAlbum a downloaded saved album contains the song. When a downloaded playlist
+ *   contains it too, the album is named; once that is turned off, the playlist is.
+ */
+fun songDownloadAction(
+    pinned: Boolean,
+    kept: Boolean,
+    liked: Boolean,
+    downloadLiked: Boolean,
+    inPinnedAlbum: Boolean = false,
+): SongDownloadAction = when {
     pinned -> SongDownloadAction.REMOVE
     // Before the engine has caught up with a new like the song is not kept yet, but it will be.
     liked && downloadLiked -> SongDownloadAction.KEPT_WITH_LIKED
+    // Likewise for a song of a pinned album.
+    inPinnedAlbum -> SongDownloadAction.KEPT_WITH_ALBUM
     kept -> SongDownloadAction.KEPT_WITH_PLAYLIST
     else -> SongDownloadAction.DOWNLOAD
 }

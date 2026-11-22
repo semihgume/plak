@@ -135,6 +135,66 @@ class DownloadPinsTest {
         assertEquals(listOf("b"), repo.getPlaylist(list)!!.songs.map { it.videoId })
     }
 
+    private val albumA = AlbumDetails("MPREb_a", "Album", "Artist", null, null, null)
+
+    @Test
+    fun `a pinned album's songs are wanted, following the album's song list`() = runBlocking<Unit> {
+        repo.saveAlbum(albumA, listOf(song("a1"), song("a2")))
+        assertEquals(emptySet<String>(), wanted(false))
+        repo.setAlbumPinned("MPREb_a", true)
+        assertEquals(setOf("a1", "a2"), wanted(false))
+        assertEquals(setOf("a1", "a2"), repo.getDownloadSources().pinnedAlbumSongIds)
+        // Saved again with another song list: the pin stays and follows the new songs.
+        repo.saveAlbum(albumA, listOf(song("a2"), song("a3")))
+        assertEquals(setOf("a2", "a3"), wanted(false))
+        repo.setAlbumPinned("MPREb_a", false)
+        assertEquals(emptySet<String>(), wanted(false))
+    }
+
+    @Test
+    fun `removing a pinned album from the library unpins it and nothing of it stays wanted`() = runBlocking<Unit> {
+        repo.saveAlbum(albumA, listOf(song("a1"), song("both")))
+        repo.setSongPinned(song("both"), true)
+        repo.setAlbumPinned("MPREb_a", true)
+        assertEquals(setOf("a1", "both"), wanted(false))
+        repo.removeAlbum("MPREb_a")
+        // Only what something else wants stays.
+        assertEquals(setOf("both"), wanted(false))
+        assertEquals(emptyList<String>(), dao.allSavedAlbumSongs().map { it.videoId })
+        assertEquals(emptySet<String>(), FlowRecorder(scope, repo.pinnedAlbumIds()).next())
+        // Saving it again does not bring the old pin back.
+        repo.saveAlbum(albumA, listOf(song("a1")))
+        assertEquals(setOf("both"), wanted(false))
+    }
+
+    @Test
+    fun `pinning an album that is not saved fails, unpinning it does nothing`() = runBlocking<Unit> {
+        assertThrows(AlbumNotFoundException::class.java) { runBlocking { repo.setAlbumPinned("MPREb_none", true) } }
+        repo.setAlbumPinned("MPREb_none", false)
+        assertEquals(emptySet<String>(), FlowRecorder(scope, repo.pinnedAlbumIds()).next())
+    }
+
+    @Test
+    fun `album pin flows emit on change and unpin all clears album pins`() = runBlocking<Unit> {
+        val albums = FlowRecorder(scope, repo.pinnedAlbumIds())
+        val sources = FlowRecorder(scope, repo.downloadSources())
+        assertEquals(emptySet<String>(), albums.next())
+        assertEquals(DownloadSources(emptySet(), emptySet(), emptySet(), emptySet()), sources.next())
+        repo.saveAlbum(albumA, listOf(song("a1")))
+        repo.setAlbumPinned("MPREb_a", true)
+        assertEquals(setOf("MPREb_a"), albums.next())
+        var latest = sources.next()
+        while (latest.pinnedAlbumSongIds.isEmpty()) latest = sources.next()
+        assertEquals(setOf("a1"), latest.pinnedAlbumSongIds)
+
+        repo.unpinAll()
+        assertEquals(emptySet<String>(), albums.next())
+        assertEquals(DownloadSources(emptySet(), emptySet(), emptySet(), emptySet()), repo.getDownloadSources())
+        // The album itself stays saved.
+        assertEquals(listOf("a1"), repo.getSavedAlbum("MPREb_a")!!.songs.map { it.videoId })
+        listOf(albums, sources).forEach { it.cancel() }
+    }
+
     @Test
     fun `a pinned song is not deleted as unreferenced`() = runBlocking<Unit> {
         repo.setSongPinned(song("pinned"), true)
@@ -162,7 +222,10 @@ class DownloadPinsTest {
         repo.setPlaylistPinned(list, true)
         val exported = LibraryBackup(db, clock).export()
         val root = kotlinx.serialization.json.Json.parseToJsonElement(exported).jsonObject
-        assertEquals(setOf("format", "version", "exportedAt", "songs", "favorites", "playlists", "history"), root.keys)
+        assertEquals(
+            setOf("format", "version", "exportedAt", "songs", "favorites", "playlists", "history", "albums", "artists"),
+            root.keys,
+        )
         assertFalse(exported.contains("pinned"))
     }
 }

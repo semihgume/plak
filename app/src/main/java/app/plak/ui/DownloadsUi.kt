@@ -51,6 +51,8 @@ class DownloadUi(
     val pinnedSongIds: State<Set<String>>,
     /** The "download liked songs" setting. */
     val downloadLiked: State<Boolean>,
+    /** Songs of downloaded saved albums. */
+    val pinnedAlbumSongIds: State<Set<String>> = mutableStateOf(emptySet()),
 )
 
 /** Defaults to "nothing kept", so previews and tests need not provide it. */
@@ -83,6 +85,7 @@ fun rememberSongDownloadAction(videoId: String, liked: Boolean): State<SongDownl
                 kept = videoId in ui.states.value,
                 liked = liked,
                 downloadLiked = ui.downloadLiked.value,
+                inPinnedAlbum = videoId in ui.pinnedAlbumSongIds.value,
             )
         }
     }

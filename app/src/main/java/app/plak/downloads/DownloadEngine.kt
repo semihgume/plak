@@ -182,6 +182,13 @@ class DownloadEngine(
 
     override suspend fun setPlaylistPinned(playlistId: Long, pinned: Boolean) = library.setPlaylistPinned(playlistId, pinned)
 
+    override fun pinnedAlbumIds(): Flow<Set<String>> = library.pinnedAlbumIds()
+
+    override fun pinnedAlbumSongIds(): Flow<Set<String>> =
+        library.downloadSources().map { it.pinnedAlbumSongIds }.distinctUntilChanged()
+
+    override suspend fun setAlbumPinned(albumId: String, pinned: Boolean) = library.setAlbumPinned(albumId, pinned)
+
     override suspend fun retry(videoId: String) {
         ready.await()
         withContext(main) {
@@ -261,7 +268,8 @@ class DownloadEngine(
             val entries = model.mapValues { DownloadStates.toEntry(it.value.state) }
             val plan = DownloadPlanner.plan(wanted, entries, disk.missing, disk.cached, disk.readable)
             val message = "reconcile ($reason): wanted ${wanted.size} (pinned ${sources.pinnedSongIds.size}, " +
-                "in pinned playlists ${sources.pinnedPlaylistSongIds.size}, liked " +
+                "in pinned playlists ${sources.pinnedPlaylistSongIds.size}, " +
+                "in pinned albums ${sources.pinnedAlbumSongIds.size}, liked " +
                 (if (downloadLiked) "${sources.likedSongIds.size}" else "off") + "), kept ${entries.count { it.value != DownloadPlanner.Entry.REMOVING }}; " +
                 "to download ${plan.add.size}, to delete ${plan.remove.size}, to re-download ${plan.redownload.size}, " +
                 "orphaned files ${plan.deleteOrphans.size}" + (if (disk.readable) "" else " (download cache unreadable)")

@@ -20,6 +20,28 @@ class DownloadPlannerTest {
         assertEquals(emptySet<String>(), DownloadPlanner.wanted(DownloadSources(emptySet(), emptySet(), setOf("x")), false))
     }
 
+    @Test
+    fun songsOfPinnedAlbumsAreWantedWhateverElseKeepsThem() {
+        val withAlbums = sources.copy(pinnedAlbumSongIds = setOf("album", "both", "liked"))
+        assertEquals(setOf("pinned", "both", "listed", "album", "liked"), DownloadPlanner.wanted(withAlbums, downloadLiked = false))
+        assertEquals(setOf("pinned", "both", "listed", "liked", "album"), DownloadPlanner.wanted(withAlbums, downloadLiked = true))
+        assertEquals(
+            setOf("only"),
+            DownloadPlanner.wanted(DownloadSources(emptySet(), emptySet(), emptySet(), setOf("only")), downloadLiked = false),
+        )
+    }
+
+    @Test
+    fun unpinningAnAlbumDeletesOnlyWhatNothingElseWants() {
+        val withAlbum = sources.copy(pinnedAlbumSongIds = setOf("album", "both"))
+        val kept = DownloadPlanner.wanted(withAlbum, downloadLiked = false).associateWith { Entry.COMPLETED }
+        // The album's pin is gone (unpinned, or the album removed from the library).
+        val after = plan(DownloadPlanner.wanted(sources, downloadLiked = false), kept, cached = kept.keys)
+        assertEquals(listOf("album"), after.remove)
+        assertEquals(emptyList<String>(), after.add)
+        assertEquals(emptyList<String>(), after.deleteOrphans)
+    }
+
     private fun plan(
         wanted: Set<String>,
         entries: Map<String, Entry>,

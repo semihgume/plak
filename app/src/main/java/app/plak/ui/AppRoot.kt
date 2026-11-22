@@ -122,10 +122,12 @@ fun AppRoot(
     val downloadStates = downloads.states.collectAsStateWithLifecycle()
     val pinnedSongIds = downloads.pinnedSongIds.collectAsStateWithLifecycle()
     val downloadLikedState = settings.downloadLiked.collectAsStateWithLifecycle()
-    val downloadUi = remember(downloadStates, pinnedSongIds, downloadLikedState) {
-        DownloadUi(downloadStates, pinnedSongIds, downloadLikedState)
+    val pinnedAlbumSongIds = downloads.pinnedAlbumSongIds.collectAsStateWithLifecycle()
+    val downloadUi = remember(downloadStates, pinnedSongIds, downloadLikedState, pinnedAlbumSongIds) {
+        DownloadUi(downloadStates, pinnedSongIds, downloadLikedState, pinnedAlbumSongIds)
     }
     val saver: SaveCopyViewModel = viewModel(factory = SaveCopyViewModel.Factory)
+    val collections: CollectionsViewModel = viewModel(factory = CollectionsViewModel.Factory)
     val playlistQueue: PlaylistQueueViewModel = viewModel(factory = PlaylistQueueViewModel.Factory)
     // The view model outlives a rotation; the activity's player connection does not.
     LaunchedEffect(playlistQueue, playerConnection) { playlistQueue.attach(playerConnection) }
@@ -175,6 +177,9 @@ fun AppRoot(
     }
     LaunchedEffect(playlistQueue) {
         playlistQueue.events.collect { showMessage(it.message(resources)) }
+    }
+    LaunchedEffect(collections) {
+        collections.events.collect { showMessage(it.message(resources)) }
     }
 
     /**
@@ -375,7 +380,7 @@ fun AppRoot(
                                 onOpenSettings = dropUnlessResumed { navController.navigate(SettingsRoute) },
                             )
                         }
-                        catalogPages(navController, library, saver, playlistQueue, askForNotificationsOnce, playList)
+                        catalogPages(navController, library, saver, collections, playlistQueue, askForNotificationsOnce, playList)
                     }
                     navigation<ExploreGraph>(startDestination = ExploreRoute) {
                         composable<ExploreRoute> { entry ->
@@ -393,7 +398,7 @@ fun AppRoot(
                                 onOpenSettings = dropUnlessResumed { navController.navigate(SettingsRoute) },
                             )
                         }
-                        catalogPages(navController, library, saver, playlistQueue, askForNotificationsOnce, playList)
+                        catalogPages(navController, library, saver, collections, playlistQueue, askForNotificationsOnce, playList)
                     }
                     navigation<LibraryGraph>(startDestination = LibraryRoute) {
                         composable<LibraryRoute> { entry ->
@@ -401,6 +406,8 @@ fun AppRoot(
                             val playlists by library.sortedPlaylists.collectAsStateWithLifecycle()
                             val playlistSort by library.playlistSort.collectAsStateWithLifecycle()
                             val downloadedSongs by downloads.songs.collectAsStateWithLifecycle()
+                            val savedAlbums by collections.savedAlbums.collectAsStateWithLifecycle()
+                            val followedArtists by collections.followedArtists.collectAsStateWithLifecycle()
                             LibraryScreen(
                                 likedCount = favorites?.size,
                                 playlists = playlists,
@@ -410,6 +417,10 @@ fun AppRoot(
                                 onOpenRecentlyPlayed = dropUnlessResumed { navController.navigate(RecentlyPlayedRoute) },
                                 downloadCount = downloadedSongs?.size,
                                 onOpenDownloads = dropUnlessResumed { navController.navigate(DownloadsRoute) },
+                                albumCount = savedAlbums?.size,
+                                onOpenAlbums = dropUnlessResumed { navController.navigate(SavedAlbumsRoute) },
+                                artistCount = followedArtists?.size,
+                                onOpenArtists = dropUnlessResumed { navController.navigate(FollowedArtistsRoute) },
                                 onOpenPlaylist = { id ->
                                     // Like dropUnlessResumed: a double tap opens it once.
                                     if (entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
@@ -511,6 +522,53 @@ fun AppRoot(
                                 onRemoveAll = downloads::removeAll,
                             )
                         }
+                        composable<SavedAlbumsRoute> { entry ->
+                            val albums by collections.savedAlbums.collectAsStateWithLifecycle()
+                            val sort by collections.albumSort.collectAsStateWithLifecycle()
+                            SavedAlbumsScreen(
+                                albums = albums,
+                                sort = sort,
+                                onSelectSort = collections::selectAlbumSort,
+                                onBack = dropUnlessResumed { navController.popBackStack() },
+                                onOpen = { id -> navController.openFrom(entry, SavedAlbumRoute(id)) },
+                            )
+                        }
+                        composable<SavedAlbumRoute> { entry ->
+                            val albumVm: SavedAlbumViewModel = viewModel(factory = SavedAlbumViewModel.Factory)
+                            val state by albumVm.state.collectAsStateWithLifecycle()
+                            val pinnedAlbums by downloads.pinnedAlbumIds.collectAsStateWithLifecycle()
+                            val back = dropUnlessResumed { navController.popBackStack() }
+                            // Removed (here, on its album page or by a restore elsewhere): leave,
+                            // but only if this screen is still the current one.
+                            if (state == SavedAlbumUiState.Missing) LaunchedEffect(Unit) { back() }
+                            val album = (state as? SavedAlbumUiState.Loaded)?.album
+                            SavedAlbumScreen(
+                                album = album,
+                                favoriteIds = favoriteIds,
+                                onBack = back,
+                                onPlay = playList,
+                                onShuffle = shuffle,
+                                onOpenArtist = { id -> navController.openFrom(entry, ArtistRoute(id)) },
+                                downloadPinned = albumVm.browseId in pinnedAlbums,
+                                onDownloadChange = { pinned -> downloads.setAlbumPinned(albumVm.browseId, pinned) },
+                                onRemove = {
+                                    collections.removeAlbum(albumVm.browseId, album?.details?.title.orEmpty())
+                                    back()
+                                },
+                            )
+                        }
+                        composable<FollowedArtistsRoute> { entry ->
+                            val artists by collections.followedArtists.collectAsStateWithLifecycle()
+                            val sort by collections.artistSort.collectAsStateWithLifecycle()
+                            FollowedArtistsScreen(
+                                artists = artists,
+                                sort = sort,
+                                onSelectSort = collections::selectArtistSort,
+                                onBack = dropUnlessResumed { navController.popBackStack() },
+                                onOpen = { id -> navController.openFrom(entry, ArtistRoute(id)) },
+                                onUnfollow = { artist -> collections.unfollowArtist(artist.browseId, artist.name) },
+                            )
+                        }
                         composable<PlaylistRoute> {
                             val playlistVm: PlaylistViewModel = viewModel(factory = PlaylistViewModel.Factory)
                             val state by playlistVm.state.collectAsStateWithLifecycle()
@@ -538,7 +596,7 @@ fun AppRoot(
                                 list = playlistVm.entries,
                             )
                         }
-                        catalogPages(navController, library, saver, playlistQueue, askForNotificationsOnce, playList)
+                        catalogPages(navController, library, saver, collections, playlistQueue, askForNotificationsOnce, playList)
                     }
                     composable<SettingsRoute> {
                         // Activity-scoped, as before: a running self-test outlives the screen.
@@ -807,10 +865,19 @@ private fun DownloadEvent.message(resources: Resources): String = when (this) {
     is DownloadEvent.SongRemoved -> resources.getString(R.string.download_removed_message, title)
     is DownloadEvent.KeptWithLiked -> resources.getString(R.string.kept_with_liked_message, title)
     is DownloadEvent.KeptWithPlaylist -> resources.getString(R.string.kept_with_playlist_message, title)
+    is DownloadEvent.KeptWithAlbum -> resources.getString(R.string.kept_with_album_message, title)
     DownloadEvent.Retrying -> resources.getString(R.string.retrying_downloads_message)
     DownloadEvent.AllRemoved -> resources.getString(R.string.all_downloads_removed_message)
     DownloadEvent.CacheCleared -> resources.getString(R.string.cache_cleared_message)
     is DownloadEvent.Failed -> resources.getString(R.string.download_error_message, detail)
+}
+
+private fun CollectionEvent.message(resources: Resources): String = when (this) {
+    is CollectionEvent.AlbumSaved -> resources.getString(R.string.album_saved_message, title)
+    is CollectionEvent.AlbumRemoved -> resources.getString(R.string.album_removed_message, title)
+    is CollectionEvent.ArtistFollowed -> resources.getString(R.string.artist_followed_message, name)
+    is CollectionEvent.ArtistUnfollowed -> resources.getString(R.string.artist_unfollowed_message, name)
+    is CollectionEvent.Failed -> resources.getString(R.string.library_error_message, detail)
 }
 
 private const val TRANSITION_MS = 200

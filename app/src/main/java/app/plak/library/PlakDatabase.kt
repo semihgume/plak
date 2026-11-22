@@ -20,8 +20,12 @@ import androidx.room.RoomDatabase
         HistoryEntity::class,
         PinnedSongEntity::class,
         PinnedPlaylistEntity::class,
+        SavedAlbumEntity::class,
+        SavedAlbumSongEntity::class,
+        FollowedArtistEntity::class,
+        PinnedAlbumEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 internal abstract class PlakDatabase : RoomDatabase() {

@@ -42,6 +42,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.plak.R
+import app.plak.sorting.AlbumSort
+import app.plak.sorting.AlbumSortKey
+import app.plak.sorting.ArtistSort
+import app.plak.sorting.ArtistSortKey
 import app.plak.sorting.PlaylistSort
 import app.plak.sorting.PlaylistSortKey
 import app.plak.sorting.SongListId
@@ -122,6 +126,49 @@ fun PlaylistSortButton(sort: PlaylistSort, onSelect: (PlaylistSortKey) -> Unit) 
                 direction = if (current) stringResource(sort.directionRes()) else null,
                 selected = current,
             )
+        },
+        onSelect = { onSelect(keys[it]) },
+    )
+}
+
+/** The sort button of the saved albums. */
+@Composable
+fun AlbumSortButton(sort: AlbumSort, onSelect: (AlbumSortKey) -> Unit) {
+    val keys = AlbumSortKey.entries
+    SortButton(
+        options = keys.map { key ->
+            val current = key == sort.key
+            val label = when (key) {
+                AlbumSortKey.ADDED -> R.string.sort_added
+                AlbumSortKey.TITLE -> R.string.sort_title
+                AlbumSortKey.ARTIST -> R.string.sort_artist
+            }
+            val direction = when (key) {
+                AlbumSortKey.ADDED -> if (sort.descending) R.string.sort_dir_newest else R.string.sort_dir_oldest
+                AlbumSortKey.TITLE, AlbumSortKey.ARTIST -> alphabetical(sort.descending)
+            }
+            SortOption(stringResource(label), if (current) stringResource(direction) else null, current)
+        },
+        onSelect = { onSelect(keys[it]) },
+    )
+}
+
+/** The sort button of the followed artists. */
+@Composable
+fun ArtistSortButton(sort: ArtistSort, onSelect: (ArtistSortKey) -> Unit) {
+    val keys = ArtistSortKey.entries
+    SortButton(
+        options = keys.map { key ->
+            val current = key == sort.key
+            val label = when (key) {
+                ArtistSortKey.FOLLOWED -> R.string.sort_followed
+                ArtistSortKey.NAME -> R.string.sort_name
+            }
+            val direction = when (key) {
+                ArtistSortKey.FOLLOWED -> if (sort.descending) R.string.sort_dir_newest else R.string.sort_dir_oldest
+                ArtistSortKey.NAME -> alphabetical(sort.descending)
+            }
+            SortOption(stringResource(label), if (current) stringResource(direction) else null, current)
         },
         onSelect = { onSelect(keys[it]) },
     )

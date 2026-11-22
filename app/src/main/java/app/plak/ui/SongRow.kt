@@ -201,7 +201,7 @@ fun SongMenu(
 
 /**
  * "Download" or "Remove download" for the song's own pin. A song kept through a downloaded
- * playlist or the liked songs has no pin to remove, so the entry says why it is kept instead
+ * playlist or album, or the liked songs has no pin to remove, so the entry says why it is kept instead
  * (disabled) rather than offering a removal that would do nothing.
  */
 @Composable
@@ -213,6 +213,8 @@ private fun DownloadMenuEntry(song: Song, liked: Boolean, close: () -> Unit, act
             MenuEntry(stringResource(R.string.remove_download), close) { actions.setDownloaded(song, false) }
         SongDownloadAction.KEPT_WITH_LIKED ->
             DropdownMenuItem(text = { Text(stringResource(R.string.kept_with_liked)) }, onClick = {}, enabled = false)
+        SongDownloadAction.KEPT_WITH_ALBUM ->
+            DropdownMenuItem(text = { Text(stringResource(R.string.kept_with_album)) }, onClick = {}, enabled = false)
         SongDownloadAction.KEPT_WITH_PLAYLIST ->
             DropdownMenuItem(text = { Text(stringResource(R.string.kept_with_playlist)) }, onClick = {}, enabled = false)
     }

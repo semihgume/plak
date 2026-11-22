@@ -72,6 +72,113 @@ class LibraryBackupTest {
         assertEquals(listOf(100L, 200L, 300L), file.history.map { it.playedAt })
     }
 
+    /** Two saved albums (one pinned for download) and two followed artists. */
+    private suspend fun populateCollections(db: PlakDatabase) {
+        val r = repo(db)
+        r.saveAlbum(
+            AlbumDetails("MPREb_one", "One", "Artist", "UCartist", "1999", "https://img.example/one.jpg", "OLAK5uy_one"),
+            listOf(song("t2"), song("t1"), song("a")),
+        )
+        r.saveAlbum(AlbumDetails("MPREb_two", "Two", "Various", null, null, null), listOf(song("t3")))
+        r.setAlbumPinned("MPREb_one", true)
+        r.followArtist("UCartist", "Artist", "https://img.example/artist.jpg")
+        r.followArtist("UCother", "Other", null)
+    }
+
+    @Test
+    fun `saved albums with their songs and followed artists round trip, pins do not`() = runBlocking<Unit> {
+        populate(source)
+        populateCollections(source)
+        val text = backup(source).export()
+        val root = Json.parseToJsonElement(text).jsonObject
+        val albums = root["albums"]!!.jsonArray
+        assertEquals(listOf("MPREb_one", "MPREb_two"), albums.map { it.jsonObject["browseId"]!!.jsonPrimitive.content })
+        assertEquals(listOf("t2", "t1", "a"), albums[0].jsonObject["songs"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("UCartist", "UCother"), root["artists"]!!.jsonArray.map { it.jsonObject["browseId"]!!.jsonPrimitive.content })
+        assertFalse(text.contains("pinned"))
+
+        val result = backup(target).import(text)
+        assertEquals(ImportResult(7, 0, 2, 0, 2, 0, 3, albumsAdded = 2, artistsAdded = 2), result)
+        assertEquals(contents(source), contents(target))
+        val r = repo(target)
+        assertEquals(repo(source).getSavedAlbum("MPREb_one"), r.getSavedAlbum("MPREb_one"))
+        assertEquals(repo(source).getFollowedArtists(), r.getFollowedArtists())
+        assertEquals(emptySet<String>(), r.getDownloadSources().pinnedAlbumSongIds)
+        // The imported album is a working one: it can be pinned and removed.
+        r.setAlbumPinned("MPREb_two", true)
+        assertEquals(setOf("t3"), r.getDownloadSources().pinnedAlbumSongIds)
+        assertTrue(r.removeAlbum("MPREb_two"))
+    }
+
+    @Test
+    fun `importing albums and artists twice changes nothing and never replaces the library's own`() = runBlocking<Unit> {
+        populateCollections(source)
+        val text = backup(source).export()
+        val r = repo(target)
+        clock.now += 1_000
+        // Saved and followed here too, differently.
+        r.saveAlbum(AlbumDetails("MPREb_one", "Local title", "Artist", null, null, null), listOf(song("x")))
+        r.followArtist("UCother", "Local name", null)
+        val localAlbum = r.getSavedAlbum("MPREb_one")
+        val localArtist = r.getFollowedArtists().single()
+
+        val first = backup(target).import(text)
+        assertEquals(1, first.albumsAdded)
+        assertEquals(1, first.artistsAdded)
+        assertEquals(localAlbum, r.getSavedAlbum("MPREb_one"))
+        assertEquals(localArtist, r.getFollowedArtists().single { it.browseId == "UCother" })
+        assertEquals(listOf("t3"), r.getSavedAlbum("MPREb_two")!!.songs.map { it.videoId })
+
+        val afterFirst = contents(target)
+        val second = backup(target).import(text)
+        assertFalse(second.changed)
+        assertEquals(0, second.albumsAdded + second.artistsAdded)
+        assertEquals(afterFirst, contents(target))
+        // Nothing is deleted: the library keeps everything it had.
+        assertEquals(setOf("MPREb_one", "MPREb_two"), r.getSavedAlbums().map { it.browseId }.toSet())
+    }
+
+    @Test
+    fun `an old backup without albums and artists still imports and leaves them alone`() = runBlocking<Unit> {
+        populateCollections(target)
+        val before = contents(target)
+        val text = """
+            {"format": "plak-library", "version": 1, "exportedAt": 1,
+             "songs": [{"videoId": "z", "title": "T", "artists": "A", "updatedAt": 5}],
+             "favorites": [{"videoId": "z", "likedAt": 7}], "playlists": [], "history": []}
+        """.trimIndent()
+        val result = backup(target).import(text)
+        assertEquals(ImportResult(1, 0, 1, 0, 0, 0, 0), result)
+        val after = contents(target)
+        assertEquals(before.albums, after.albums)
+        assertEquals(before.artists, after.artists)
+        // The album pin, which no backup carries, is still there.
+        assertEquals(setOf("t2", "t1", "a"), repo(target).getDownloadSources().pinnedAlbumSongIds)
+    }
+
+    @Test
+    fun `malformed album and artist ids in a backup are left out`() = runBlocking<Unit> {
+        val text = """
+            {"format": "plak-library", "version": 1,
+             "songs": [{"videoId": "a", "title": "T", "artists": "A", "updatedAt": 5}],
+             "albums": [{"browseId": "MPREb bad/id", "title": "Bad", "artists": "A", "songs": ["a"]},
+                        {"browseId": "MPREb_ok", "title": "Ok", "artists": "A", "artistId": "UC bad", "playlistId": "bad id",
+                         "savedAt": 3, "songs": ["a", "a"]}],
+             "artists": [{"browseId": "", "name": "Empty"}, {"browseId": "UCok", "name": "Ok", "followedAt": 4}]}
+        """.trimIndent()
+        val result = backup(target).import(text)
+        assertEquals(1, result.albumsAdded)
+        assertEquals(1, result.artistsAdded)
+        val r = repo(target)
+        assertEquals(listOf("MPREb_ok"), r.getSavedAlbums().map { it.browseId })
+        val ok = r.getSavedAlbum("MPREb_ok")!!
+        assertEquals(null, ok.details.artistId)
+        assertEquals(null, ok.details.playlistId)
+        assertEquals(3L, ok.savedAt)
+        assertEquals(listOf("a", "a"), ok.songs.map { it.videoId })
+        assertEquals(listOf(FollowedArtist("UCok", "Ok", null, 4)), r.getFollowedArtists())
+    }
+
     @Test
     fun `round trip into an empty library reproduces it`() = runBlocking<Unit> {
         populate(source)
@@ -305,6 +412,18 @@ class LibraryBackupTest {
                 "songs", """[{"videoId": "a", "title": "t", "artists": "x"}, {"videoId": "a", "title": "t", "artists": "x"}]""",
             ),
             "wrong type" to with("songs", "\"lots\""),
+            "dangling album song" to with(
+                "albums", """[{"browseId": "MPREb_x", "title": "T", "artists": "A", "songs": ["nope"]}]""",
+            ),
+            "album without title" to with("albums", """[{"browseId": "MPREb_x", "artists": "A"}]"""),
+            "duplicate album" to with(
+                "albums",
+                """[{"browseId": "MPREb_x", "title": "T", "artists": "A"}, {"browseId": "MPREb_x", "title": "T", "artists": "A"}]""",
+            ),
+            "duplicate artist" to with(
+                "artists", """[{"browseId": "UCx", "name": "N"}, {"browseId": "UCx", "name": "N"}]""",
+            ),
+            "albums of the wrong type" to with("albums", "{}"),
         )
         for ((name, text) in cases) {
             val e = runCatching { backup(target).import(text) }.exceptionOrNull()

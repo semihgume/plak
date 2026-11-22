@@ -14,10 +14,14 @@ import kotlinx.serialization.json.jsonObject
  *
  * Format (version 1): `{"format": "plak-library", "version": 1, "exportedAt": ms, "songs": [...],
  * "favorites": [...], "playlists": [{"name", "createdAt", "updatedAt", "entries": [...]}],
- * "history": [...]}`. A song is `{"videoId", "title", "artists", "album", "durationText",
- * "thumbnailUrl", "artistId", "albumId", "updatedAt"}`; the fields after `artists` may be null or
- * absent (`artistId` and `albumId` were added later and are absent from older backups).
- * Playlist entries are in playlist order. Unknown fields are ignored, so a
+ * "history": [...], "albums": [...], "artists": [...]}`. A song is `{"videoId", "title", "artists",
+ * "album", "durationText", "thumbnailUrl", "artistId", "albumId", "updatedAt"}`; the fields after
+ * `artists` may be null or absent (`artistId` and `albumId` were added later and are absent from
+ * older backups). A saved album is `{"browseId", "title", "artists", "artistId", "year",
+ * "thumbnailUrl", "playlistId", "savedAt", "songs": [videoId...]}` and a followed artist
+ * `{"browseId", "name", "thumbnailUrl", "followedAt"}`; both lists were added later and are absent
+ * from older backups. Download pins are not part of a backup.
+ * Playlist entries and album songs are in their own order. Unknown fields are ignored, so a
  * later version may add fields without bumping [VERSION]; removing or changing the meaning of a
  * field needs a new version.
  */
@@ -32,6 +36,7 @@ class LibraryBackup internal constructor(
     suspend fun export(): String {
         val backup = database.withTransaction {
             val entriesByPlaylist = dao.allEntries().groupBy { it.playlistId }
+            val songsByAlbum = dao.allSavedAlbumSongs().groupBy({ it.albumId }, { it.videoId })
             BackupFile(
                 format = FORMAT,
                 version = VERSION,
@@ -52,6 +57,20 @@ class LibraryBackup internal constructor(
                     )
                 },
                 history = dao.allHistory().map { BackupPlay(it.videoId, it.playedAt) },
+                albums = dao.allSavedAlbums().map { a ->
+                    BackupAlbum(
+                        browseId = a.browseId,
+                        title = a.title,
+                        artists = a.artists,
+                        artistId = a.artistId,
+                        year = a.year,
+                        thumbnailUrl = a.thumbnailUrl,
+                        playlistId = a.playlistId,
+                        savedAt = a.savedAt,
+                        songs = songsByAlbum[a.browseId].orEmpty(),
+                    )
+                },
+                artists = dao.allFollowedArtists().map { BackupArtist(it.browseId, it.name, it.thumbnailUrl, it.followedAt) },
             )
         }
         return json.encodeToString(BackupFile.serializer(), backup)
@@ -64,7 +83,9 @@ class LibraryBackup internal constructor(
      * - favorites are unioned, keeping the earlier like time;
      * - a play is added unless one with the same song and time exists;
      * - a playlist is skipped if one with the same name and the same ordered songs existed before
-     *   the import, otherwise it is added as a new playlist.
+     *   the import, otherwise it is added as a new playlist;
+     * - a saved album or followed artist is added unless the library has it already, in which case
+     *   the library's own one is kept as it is; one whose id is malformed is left out.
      *
      * Importing the same text twice changes nothing the second time.
      * @throws InvalidBackupException if the text is not a backup this version can read; nothing is
@@ -140,6 +161,34 @@ class LibraryBackup internal constructor(
             historyAdded = insertedPlays.count { it in kept }
         }
 
+        var albumsAdded = 0
+        for (a in backup.albums) {
+            val browseId = catalogIdOrNull(a.browseId) ?: continue
+            if (dao.savedAlbum(browseId) != null) continue
+            dao.insertSavedAlbum(
+                SavedAlbumEntity(
+                    browseId = browseId,
+                    title = a.title,
+                    artists = a.artists,
+                    artistId = catalogIdOrNull(a.artistId),
+                    year = a.year,
+                    thumbnailUrl = a.thumbnailUrl,
+                    playlistId = catalogIdOrNull(a.playlistId),
+                    savedAt = a.savedAt,
+                ),
+            )
+            dao.insertSavedAlbumSongs(a.songs.mapIndexed { i, videoId -> SavedAlbumSongEntity(browseId, i, videoId) })
+            albumsAdded++
+        }
+
+        var artistsAdded = 0
+        for (a in backup.artists) {
+            val browseId = catalogIdOrNull(a.browseId) ?: continue
+            if (dao.followedArtist(browseId) != null) continue
+            dao.insertFollowedArtist(FollowedArtistEntity(browseId, a.name, a.thumbnailUrl, a.followedAt))
+            artistsAdded++
+        }
+
         return ImportResult(
             songsAdded = songsAdded,
             songsUpdated = songsUpdated,
@@ -148,6 +197,8 @@ class LibraryBackup internal constructor(
             playlistsAdded = playlistsAdded,
             playlistsSkipped = playlistsSkipped,
             historyAdded = historyAdded,
+            albumsAdded = albumsAdded,
+            artistsAdded = artistsAdded,
         )
     }
 
@@ -229,6 +280,15 @@ class LibraryBackup internal constructor(
                 p.entries.forEach { requireSong(it.videoId, "playlist \"${p.name.trim()}\"") }
             }
             backup.history.forEach { requireSong(it.videoId, "the play history") }
+            val albums = HashSet<String>()
+            for (a in backup.albums) {
+                if (!albums.add(a.browseId)) throw InvalidBackupException("Damaged backup: an album is listed twice")
+                a.songs.forEach { requireSong(it, "a saved album") }
+            }
+            val artists = HashSet<String>()
+            for (a in backup.artists) {
+                if (!artists.add(a.browseId)) throw InvalidBackupException("Damaged backup: an artist is listed twice")
+            }
         }
     }
 }
@@ -242,6 +302,8 @@ internal data class BackupFile(
     val favorites: List<BackupFavorite> = emptyList(),
     val playlists: List<BackupPlaylist> = emptyList(),
     val history: List<BackupPlay> = emptyList(),
+    val albums: List<BackupAlbum> = emptyList(),
+    val artists: List<BackupArtist> = emptyList(),
 )
 
 @Serializable
@@ -273,3 +335,25 @@ internal data class BackupEntry(val videoId: String, val addedAt: Long)
 
 @Serializable
 internal data class BackupPlay(val videoId: String, val playedAt: Long)
+
+@Serializable
+internal data class BackupAlbum(
+    val browseId: String,
+    val title: String,
+    val artists: String,
+    val artistId: String? = null,
+    val year: String? = null,
+    val thumbnailUrl: String? = null,
+    val playlistId: String? = null,
+    val savedAt: Long = 0,
+    /** Video ids in album order. */
+    val songs: List<String> = emptyList(),
+)
+
+@Serializable
+internal data class BackupArtist(
+    val browseId: String,
+    val name: String,
+    val thumbnailUrl: String? = null,
+    val followedAt: Long = 0,
+)

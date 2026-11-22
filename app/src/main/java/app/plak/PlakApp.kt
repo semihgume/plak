@@ -26,6 +26,8 @@ import app.plak.playback.cache.AudioCaches
 import app.plak.search.PrefsSearchHistoryStorage
 import app.plak.search.SearchHistory
 import app.plak.settings.AppSettings
+import app.plak.sorting.CollectionSortPrefs
+import app.plak.sorting.CollectionSortStore
 import app.plak.sorting.ListSortPrefs
 import app.plak.sorting.ListSortStore
 import coil3.ImageLoader
@@ -132,6 +134,10 @@ class AppContainer(context: Context) {
 
     /** The order chosen for each list of the library; remembered on the phone. */
     val listSorts: ListSortPrefs = ListSortStore(context.getSharedPreferences(ListSortStore.FILE, Context.MODE_PRIVATE))
+
+    /** The order chosen for the saved albums and the followed artists; same file as [listSorts]. */
+    val collectionSorts: CollectionSortPrefs =
+        CollectionSortStore(context.getSharedPreferences(ListSortStore.FILE, Context.MODE_PRIVATE))
 
     /** Which playlist each album or service playlist was saved as; on the phone only, not in the backup. */
     val savedCopies: SavedCopies =

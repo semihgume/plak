@@ -62,8 +62,9 @@ fun PlaylistRow(playlist: PlaylistItem, onClick: () -> Unit, modifier: Modifier 
     )
 }
 
+/** The shared row; [trailing] adds controls at the end (a menu), which then takes the end padding. */
 @Composable
-private fun CatalogRow(
+internal fun CatalogRow(
     thumbnailUrl: String?,
     title: String,
     details: List<String>,
@@ -71,12 +72,13 @@ private fun CatalogRow(
     modifier: Modifier = Modifier,
     artworkShape: Shape = RoundedCornerShape(6.dp),
     artworkSize: Dp = 52.dp,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = if (trailing != null) 0.dp else 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(thumbnailUrl, displaySize = artworkSize, modifier = Modifier.size(artworkSize), shape = artworkShape)
@@ -98,6 +100,7 @@ private fun CatalogRow(
                 )
             }
         }
+        trailing?.invoke()
     }
 }
 

@@ -68,6 +68,27 @@ class DownloadUiHelpersTest {
         )
     }
 
+    @Test
+    fun `a song of a downloaded album says so, even before the engine has listed it`() {
+        val inAlbum = { kept: Boolean -> songDownloadAction(pinned = false, kept = kept, liked = false, downloadLiked = false, inPinnedAlbum = true) }
+        assertEquals(SongDownloadAction.KEPT_WITH_ALBUM, inAlbum(true))
+        assertEquals(SongDownloadAction.KEPT_WITH_ALBUM, inAlbum(false))
+        // The song's own pin and the likes come first, as for playlists.
+        assertEquals(
+            SongDownloadAction.REMOVE,
+            songDownloadAction(pinned = true, kept = true, liked = false, downloadLiked = false, inPinnedAlbum = true),
+        )
+        assertEquals(
+            SongDownloadAction.KEPT_WITH_LIKED,
+            songDownloadAction(pinned = false, kept = true, liked = true, downloadLiked = true, inPinnedAlbum = true),
+        )
+        // Not in a downloaded album: a kept song is kept by a playlist, as before.
+        assertEquals(
+            SongDownloadAction.KEPT_WITH_PLAYLIST,
+            songDownloadAction(pinned = false, kept = true, liked = false, downloadLiked = false, inPinnedAlbum = false),
+        )
+    }
+
     // --- progress and summaries ---
 
     @Test
@@ -234,6 +255,9 @@ private class FakeDownloads : Downloads {
     override suspend fun setPlaylistPinned(playlistId: Long, pinned: Boolean) {
         pinnedPlaylists.value = if (pinned) pinnedPlaylists.value + playlistId else pinnedPlaylists.value - playlistId
     }
+    override fun pinnedAlbumIds(): Flow<Set<String>> = MutableStateFlow(emptySet())
+    override fun pinnedAlbumSongIds(): Flow<Set<String>> = MutableStateFlow(emptySet())
+    override suspend fun setAlbumPinned(albumId: String, pinned: Boolean) = Unit
     override suspend fun retry(videoId: String) = Unit
     override suspend fun retryFailed() = Unit
     override suspend fun removeAll() {

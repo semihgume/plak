@@ -12,6 +12,8 @@ data class DownloadSources(
     /** Songs of pinned playlists. */
     val pinnedPlaylistSongIds: Set<String>,
     val likedSongIds: Set<String>,
+    /** Songs of pinned saved albums. */
+    val pinnedAlbumSongIds: Set<String> = emptySet(),
 )
 
 /** A playlist as shown in a list: enough for a row with a cover collage. */
@@ -47,6 +49,48 @@ data class PlaylistWithSongs(
     val songs: List<Song> get() = entries.map { it.song }
 }
 
+/** An album as it is saved to the library: what the album page showed, without its songs. */
+data class AlbumDetails(
+    /** The album's browse id. */
+    val browseId: String,
+    val title: String,
+    /** The album's artists as display text. */
+    val artists: String,
+    /** Browse id of the album's first linked artist; null for compilations. */
+    val artistId: String?,
+    val year: String?,
+    val thumbnailUrl: String?,
+    /** The album's audio playlist id, when known. */
+    val playlistId: String? = null,
+)
+
+/** A saved album as shown in a list. */
+data class SavedAlbumSummary(
+    val browseId: String,
+    val title: String,
+    val artists: String,
+    val artistId: String?,
+    val year: String?,
+    val thumbnailUrl: String?,
+    val songCount: Int,
+    val savedAt: Long,
+)
+
+/** A saved album with its songs in album order, read from the library alone (no network). */
+data class SavedAlbum(
+    val details: AlbumDetails,
+    val savedAt: Long,
+    val songs: List<Song>,
+)
+
+/** An artist the user follows: a bookmark that opens the artist's page. */
+data class FollowedArtist(
+    val browseId: String,
+    val name: String,
+    val thumbnailUrl: String?,
+    val followedAt: Long,
+)
+
 /** What [LibraryBackup.import] changed. Importing the same backup again gives [changed] == false. */
 data class ImportResult(
     val songsAdded: Int,
@@ -58,13 +102,21 @@ data class ImportResult(
     /** Playlists skipped because one with the same name and the same ordered songs exists. */
     val playlistsSkipped: Int,
     val historyAdded: Int,
+    /** Saved albums the library did not have. An album already saved is left as it is. */
+    val albumsAdded: Int = 0,
+    /** Followed artists the library did not have. */
+    val artistsAdded: Int = 0,
 ) {
     val changed: Boolean
-        get() = songsAdded + songsUpdated + favoritesAdded + favoritesUpdated + playlistsAdded + historyAdded > 0
+        get() = songsAdded + songsUpdated + favoritesAdded + favoritesUpdated + playlistsAdded + historyAdded +
+            albumsAdded + artistsAdded > 0
 }
 
 /** The backup text is not a Plak library backup this version can read. Nothing was changed. */
 class InvalidBackupException(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause)
+
+/** No saved album has the given browse id (it may have been removed). */
+class AlbumNotFoundException(val browseId: String) : NoSuchElementException("No saved album $browseId")
 
 /** No playlist has the given id (it may have been deleted). */
 class PlaylistNotFoundException(val playlistId: Long) : NoSuchElementException("No playlist with id $playlistId")

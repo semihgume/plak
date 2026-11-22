@@ -24,13 +24,16 @@ object DownloadPlanner {
     }
 
     /**
-     * Songs wanted on the phone: pinned on their own, in a pinned playlist, or liked while
-     * [downloadLiked] is on.
+     * Songs wanted on the phone: pinned on their own, in a pinned playlist, in a pinned saved
+     * album, or liked while [downloadLiked] is on.
      */
     fun wanted(sources: DownloadSources, downloadLiked: Boolean): Set<String> {
-        val wanted = LinkedHashSet<String>(sources.pinnedSongIds.size + sources.pinnedPlaylistSongIds.size)
+        val wanted = LinkedHashSet<String>(
+            sources.pinnedSongIds.size + sources.pinnedPlaylistSongIds.size + sources.pinnedAlbumSongIds.size,
+        )
         wanted += sources.pinnedSongIds
         wanted += sources.pinnedPlaylistSongIds
+        wanted += sources.pinnedAlbumSongIds
         if (downloadLiked) wanted += sources.likedSongIds
         return wanted
     }

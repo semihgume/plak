@@ -27,8 +27,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
- * "Save to library" on an album or a service playlist: a copy of its songs as one of the user's
- * own playlists. The copy has no link to its source and does not follow later changes.
+ * "Save to library" on a service playlist: a copy of its songs as one of the user's own
+ * playlists. The copy has no link to its source and does not follow later changes. (Albums used
+ * to be saved this way too; they are now saved as albums, see CollectionsViewModel. Copies made
+ * earlier stay ordinary playlists.)
  */
 
 /** Creates one of the user's playlists holding [songs] and returns its id; nothing is left behind on failure. */

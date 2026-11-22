@@ -346,6 +346,42 @@
         <item quantity="one">%d şarkı kaldı</item>
         <item quantity="other">%d şarkı kaldı</item>
     </plurals>
+    <!-- Kütüphanede kayıtlı albümler ve takip edilen sanatçılar -->
+    <string name="saved_albums">Albümler</string>
+    <string name="followed_artists">Sanatçılar</string>
+    <plurals name="album_count">
+        <item quantity="one">%d albüm</item>
+        <item quantity="other">%d albüm</item>
+    </plurals>
+    <plurals name="artist_count">
+        <item quantity="one">%d sanatçı</item>
+        <item quantity="other">%d sanatçı</item>
+    </plurals>
+    <string name="saved_albums_empty">Kaydettiğiniz albümler burada görünür; indirdiklerinizi bağlantı olmadan da çalabilirsiniz. Bir albümü açıp “Kütüphaneye kaydet”e dokunun.</string>
+    <string name="followed_artists_empty">Takip ettiğiniz sanatçılar burada görünür. Bir sanatçıyı açıp “Takip et”e dokunun.</string>
+    <string name="album_in_library">Kütüphanenizde</string>
+    <string name="remove_from_library">Kütüphaneden kaldır</string>
+    <string name="remove_album_title">Albüm kaldırılsın mı?</string>
+    <string name="remove_album_text">“%1$s” kütüphanenizden kaldırılacak. İndirildiyse şarkıları, başka bir nedenle indirilmedikçe bu telefondan silinir.</string>
+    <string name="remove_album_downloads_text">“%1$s” albümündeki şarkılar, başka bir nedenle indirilmedikçe bu telefondan silinir. Albüm kütüphanenizde kalır.</string>
+    <string name="follow">Takip et</string>
+    <string name="following">Takip ediliyor</string>
+    <string name="unfollow">Takibi bırak</string>
+    <string name="album_saved_message">Kütüphanenize kaydedildi: %1$s</string>
+    <string name="album_removed_message">Kütüphanenizden kaldırıldı: %1$s</string>
+    <string name="artist_followed_message">Takip ediliyor: %1$s</string>
+    <string name="artist_unfollowed_message">Takip bırakıldı: %1$s</string>
+    <string name="kept_with_album">Bir albümle birlikte indirildi</string>
+    <string name="kept_with_album_message">“%1$s” bir albümle birlikte indirildi. Kaldırmak için o albümün indirmesini kapatın.</string>
+    <string name="sort_followed">Takip tarihi</string>
+    <plurals name="restore_albums_added">
+        <item quantity="one">%d albüm eklendi</item>
+        <item quantity="other">%d albüm eklendi</item>
+    </plurals>
+    <plurals name="restore_artists_added">
+        <item quantity="one">%d takip edilen sanatçı eklendi</item>
+        <item quantity="other">%d takip edilen sanatçı eklendi</item>
+    </plurals>
     <!-- Kütüphane listelerinde sıralama ve arama -->
     <string name="sort_button_description">Sıralama: %1$s</string>
     <string name="sort_key_direction">%1$s, %2$s</string>

@@ -9,7 +9,9 @@ import java.time.LocalDate
 fun backupFileName(date: LocalDate): String = "plak-library-$date.json"
 
 /** One line of the restore summary. */
-enum class ImportSummaryItem { LIKED_ADDED, PLAYLISTS_ADDED, PLAYLISTS_SKIPPED, PLAYS_ADDED, SONGS_ADDED, SONGS_UPDATED }
+enum class ImportSummaryItem {
+    LIKED_ADDED, PLAYLISTS_ADDED, PLAYLISTS_SKIPPED, ALBUMS_ADDED, ARTISTS_ADDED, PLAYS_ADDED, SONGS_ADDED, SONGS_UPDATED,
+}
 
 /**
  * The non-zero counts of [result] worth telling the user, in display order. Empty when the
@@ -20,6 +22,8 @@ fun importSummaryItems(result: ImportResult): List<Pair<ImportSummaryItem, Int>>
     ImportSummaryItem.LIKED_ADDED to result.favoritesAdded,
     ImportSummaryItem.PLAYLISTS_ADDED to result.playlistsAdded,
     ImportSummaryItem.PLAYLISTS_SKIPPED to result.playlistsSkipped,
+    ImportSummaryItem.ALBUMS_ADDED to result.albumsAdded,
+    ImportSummaryItem.ARTISTS_ADDED to result.artistsAdded,
     ImportSummaryItem.PLAYS_ADDED to result.historyAdded,
     ImportSummaryItem.SONGS_ADDED to result.songsAdded,
     ImportSummaryItem.SONGS_UPDATED to result.songsUpdated,

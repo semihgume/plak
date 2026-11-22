@@ -30,6 +30,7 @@ sealed interface DownloadEvent {
     /** The song is kept by something other than its own pin; says what to turn off instead. */
     data class KeptWithLiked(val title: String) : DownloadEvent
     data class KeptWithPlaylist(val title: String) : DownloadEvent
+    data class KeptWithAlbum(val title: String) : DownloadEvent
     data object Retrying : DownloadEvent
     data object AllRemoved : DownloadEvent
     data object CacheCleared : DownloadEvent
@@ -54,6 +55,12 @@ class DownloadsViewModel(
     val pinnedSongIds: StateFlow<Set<String>> = downloads.pinnedSongIds().stateIn(viewModelScope, whileShown, emptySet())
     val pinnedPlaylistIds: StateFlow<Set<Long>> =
         downloads.pinnedPlaylistIds().stateIn(viewModelScope, whileShown, emptySet())
+    val pinnedAlbumIds: StateFlow<Set<String>> =
+        downloads.pinnedAlbumIds().stateIn(viewModelScope, whileShown, emptySet())
+
+    /** Songs of downloaded saved albums, for the song menu's "downloaded with an album". */
+    val pinnedAlbumSongIds: StateFlow<Set<String>> =
+        downloads.pinnedAlbumSongIds().stateIn(viewModelScope, whileShown, emptySet())
 
     /**
      * Every kept song; null until the first read. Re-emits only when the layout changes (songs,
@@ -84,16 +91,20 @@ class DownloadsViewModel(
             kept = song.videoId in states.value,
             liked = liked,
             downloadLiked = settings.downloadLiked.value,
+            inPinnedAlbum = song.videoId in pinnedAlbumSongIds.value,
         )
         when (action) {
             SongDownloadAction.DOWNLOAD -> setSongPinned(song, true)
             SongDownloadAction.REMOVE -> setSongPinned(song, false)
             SongDownloadAction.KEPT_WITH_LIKED -> _events.trySend(DownloadEvent.KeptWithLiked(song.title))
+            SongDownloadAction.KEPT_WITH_ALBUM -> _events.trySend(DownloadEvent.KeptWithAlbum(song.title))
             SongDownloadAction.KEPT_WITH_PLAYLIST -> _events.trySend(DownloadEvent.KeptWithPlaylist(song.title))
         }
     }
 
     fun setPlaylistPinned(playlistId: Long, pinned: Boolean) = write { downloads.setPlaylistPinned(playlistId, pinned) }
+
+    fun setAlbumPinned(albumId: String, pinned: Boolean) = write { downloads.setAlbumPinned(albumId, pinned) }
 
     fun setDownloadLiked(enabled: Boolean) = settings.setDownloadLiked(enabled)
 

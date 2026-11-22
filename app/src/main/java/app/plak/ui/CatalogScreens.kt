@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -99,14 +101,16 @@ private fun <T> PageContent(
 fun AlbumScreen(
     state: PageState<AlbumPage>,
     favoriteIds: Set<String>,
-    /** "Save to library" is running for this album. */
-    saving: Boolean,
+    /** Whether the album is saved in the library; null while that is not known yet. */
+    saved: Boolean?,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onOpen: (route: Any) -> Unit,
     onPlay: (songs: List<Song>, index: Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
+    /** Saves the album with its songs to the library (or saves it again). */
     onSave: (AlbumPage) -> Unit,
+    onRemove: (AlbumPage) -> Unit,
 ) {
     CatalogScaffold(title = "", onBack = onBack) { padding ->
         PageContent(state, padding, onRetry) { album ->
@@ -133,12 +137,20 @@ fun AlbumScreen(
                         ExpandableText(description, Modifier.padding(horizontal = 16.dp))
                     }
                 }
+                // The album page has every song of the album (it is not paged), so that is what is saved.
                 songsSection(
                     songs = album.songs,
-                    saving = saving,
                     onPlay = onPlay,
                     onShuffle = onShuffle,
-                    onSave = { onSave(album) },
+                    saveControl = { modifier ->
+                        AlbumLibraryToggle(
+                            title = album.title,
+                            saved = saved,
+                            onSave = { onSave(album) },
+                            onRemove = { onRemove(album) },
+                            modifier = modifier,
+                        )
+                    },
                 )
                 itemsIndexed(album.songs, key = { i, _ -> "song-$i" }, contentType = { _, _ -> "song" }) { index, song ->
                     SongRow(
@@ -154,13 +166,12 @@ fun AlbumScreen(
     }
 }
 
-/** "Play", "Shuffle" and "Save to library", or a note when there is nothing to play. */
+/** "Play", "Shuffle" and [saveControl] ("Save to library"), or a note when there is nothing to play. */
 private fun LazyListScope.songsSection(
     songs: List<Song>,
-    saving: Boolean,
     onPlay: (List<Song>, Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
-    onSave: () -> Unit,
+    saveControl: @Composable (Modifier) -> Unit,
     /** Further pages exist, so "Save" has something to copy even while [songs] is empty. */
     hasMore: Boolean = false,
     /** "Shuffle" is loading the songs it needs; see [PlayShuffleButtons]. */
@@ -185,7 +196,7 @@ private fun LazyListScope.songsSection(
                 enabled = songs.isNotEmpty(),
                 shuffling = shuffling,
             )
-            SaveToLibraryButton(saving, onSave, Modifier.padding(horizontal = 16.dp))
+            saveControl(Modifier.padding(horizontal = 16.dp))
         }
     }
 }
@@ -215,11 +226,64 @@ private fun SaveToLibraryButton(saving: Boolean, onSave: () -> Unit, modifier: M
 }
 
 /**
+ * An album's place in the library: "Save to library" while it is not saved, "In your library"
+ * once it is; pressing that asks before removing the album (and its download). Disabled while
+ * [saved] is not known.
+ */
+@Composable
+private fun AlbumLibraryToggle(
+    title: String,
+    saved: Boolean?,
+    onSave: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var confirmingRemove by rememberSaveable { mutableStateOf(false) }
+    if (confirmingRemove) {
+        RemoveAlbumDialog(
+            title = title,
+            onConfirm = {
+                confirmingRemove = false
+                onRemove()
+            },
+            onDismiss = { confirmingRemove = false },
+        )
+    }
+    val inLibrary = saved == true
+    val label = stringResource(if (inLibrary) R.string.album_in_library else R.string.save_to_library)
+    OutlinedButton(
+        onClick = { if (inLibrary) confirmingRemove = true else onSave() },
+        enabled = saved != null,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+    ) {
+        Icon(
+            painterResource(if (inLibrary) R.drawable.ic_check else R.drawable.ic_add),
+            contentDescription = null,
+            modifier = Modifier.size(ButtonDefaults.IconSize),
+        )
+        Text(label, Modifier.padding(start = ButtonDefaults.IconSpacing))
+    }
+}
+
+/** Asks before a saved album is removed from the library; names what happens to its download. */
+@Composable
+fun RemoveAlbumDialog(title: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmDialog(
+        title = stringResource(R.string.remove_album_title),
+        text = stringResource(R.string.remove_album_text, title),
+        confirmLabel = stringResource(R.string.remove),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}
+
+/**
  * Cover, title and up to three short lines beside it. [link] is shown in the accent colour and
  * opens [onLink] when that is set (an album's artists).
  */
 @Composable
-private fun PageHeader(
+internal fun PageHeader(
     thumbnailUrl: String?,
     title: String,
     link: String?,
@@ -278,10 +342,14 @@ private fun PageHeader(
 fun ArtistScreen(
     state: PageState<ArtistPage>,
     favoriteIds: Set<String>,
+    /** Whether the artist is followed; null while that is not known yet. */
+    followed: Boolean?,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onOpen: (route: Any) -> Unit,
     onPlay: (songs: List<Song>, index: Int) -> Unit,
+    onFollow: (ArtistPage) -> Unit,
+    onUnfollow: (ArtistPage) -> Unit,
 ) {
     CatalogScaffold(title = "", onBack = onBack) { padding ->
         PageContent(state, padding, onRetry) { artist ->
@@ -313,6 +381,11 @@ fun ArtistScreen(
                                 modifier = Modifier.padding(top = 4.dp),
                             )
                         }
+                        FollowButton(
+                            followed = followed,
+                            onClick = { if (followed == true) onUnfollow(artist) else onFollow(artist) },
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
                     }
                 }
                 artist.description?.takeIf { it.isNotBlank() }?.let { description ->
@@ -334,6 +407,24 @@ fun ArtistScreen(
                 }
             }
         }
+    }
+}
+
+/** "Follow" or "Following" (pressing it unfollows); disabled while [followed] is not known. */
+@Composable
+private fun FollowButton(followed: Boolean?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val following = followed == true
+    val label = stringResource(if (following) R.string.following else R.string.follow)
+    val content: @Composable RowScope.() -> Unit = {
+        if (following) {
+            Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        }
+        Text(label, Modifier.padding(start = if (following) ButtonDefaults.IconSpacing else 0.dp))
+    }
+    if (following) {
+        OutlinedButton(onClick = onClick, modifier = modifier, contentPadding = ButtonDefaults.ButtonWithIconContentPadding, content = content)
+    } else {
+        Button(onClick = onClick, enabled = followed != null, modifier = modifier, content = content)
     }
 }
 
@@ -399,10 +490,9 @@ fun CatalogPlaylistScreen(
                 }
                 songsSection(
                     songs = songs,
-                    saving = saving,
                     onPlay = { _, index -> onPlay(content, index) },
                     onShuffle = { onShuffle(content) },
-                    onSave = { onSave(content) },
+                    saveControl = { modifier -> SaveToLibraryButton(saving, { onSave(content) }, modifier) },
                     hasMore = content.continuation != null,
                     shuffling = content.shuffling,
                 )

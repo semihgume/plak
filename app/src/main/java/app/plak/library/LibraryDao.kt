@@ -33,7 +33,8 @@ internal interface LibraryDao {
         """DELETE FROM songs WHERE videoId NOT IN (SELECT videoId FROM favorites)
            AND videoId NOT IN (SELECT videoId FROM playlist_songs)
            AND videoId NOT IN (SELECT videoId FROM history)
-           AND videoId NOT IN (SELECT videoId FROM pinned_songs)""",
+           AND videoId NOT IN (SELECT videoId FROM pinned_songs)
+           AND videoId NOT IN (SELECT videoId FROM saved_album_songs)""",
     )
     suspend fun deleteUnreferencedSongs(): Int
 
@@ -180,6 +181,68 @@ internal interface LibraryDao {
     @Query("SELECT videoId, COUNT(*) AS plays, MAX(playedAt) AS lastPlayedAt FROM history GROUP BY videoId")
     suspend fun playStats(): List<PlayStatsRow>
 
+    // --- saved albums ---
+
+    @Query("SELECT * FROM saved_albums WHERE browseId = :browseId")
+    suspend fun savedAlbum(browseId: String): SavedAlbumEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSavedAlbum(album: SavedAlbumEntity)
+
+    @Update
+    suspend fun updateSavedAlbum(album: SavedAlbumEntity)
+
+    /** Deletes the album; its song rows and its download pin go with it (ON DELETE CASCADE). */
+    @Query("DELETE FROM saved_albums WHERE browseId = :browseId")
+    suspend fun deleteSavedAlbum(browseId: String): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM saved_albums WHERE browseId = :browseId)")
+    fun observeIsAlbumSaved(browseId: String): Flow<Boolean>
+
+    /** Most recently saved first. */
+    @Query(
+        """SELECT a.browseId, a.title, a.artists, a.artistId, a.year, a.thumbnailUrl, a.savedAt,
+           (SELECT COUNT(*) FROM saved_album_songs sas WHERE sas.albumId = a.browseId) AS songCount
+           FROM saved_albums a ORDER BY a.savedAt DESC, a.rowid DESC""",
+    )
+    suspend fun savedAlbumCounts(): List<SavedAlbumCountRow>
+
+    @Query(
+        """SELECT s.* FROM saved_album_songs sas JOIN songs s ON s.videoId = sas.videoId
+           WHERE sas.albumId = :albumId ORDER BY sas.position""",
+    )
+    suspend fun savedAlbumSongs(albumId: String): List<SongEntity>
+
+    @Insert
+    suspend fun insertSavedAlbumSongs(rows: List<SavedAlbumSongEntity>)
+
+    @Query("DELETE FROM saved_album_songs WHERE albumId = :albumId")
+    suspend fun deleteSavedAlbumSongs(albumId: String): Int
+
+    // --- followed artists ---
+
+    @Query("SELECT * FROM followed_artists WHERE browseId = :browseId")
+    suspend fun followedArtist(browseId: String): FollowedArtistEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertFollowedArtist(artist: FollowedArtistEntity)
+
+    @Update
+    suspend fun updateFollowedArtist(artist: FollowedArtistEntity)
+
+    @Query("DELETE FROM followed_artists WHERE browseId = :browseId")
+    suspend fun deleteFollowedArtist(browseId: String): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM followed_artists WHERE browseId = :browseId)")
+    fun observeIsArtistFollowed(browseId: String): Flow<Boolean>
+
+    /** Most recently followed first. */
+    @Query("SELECT * FROM followed_artists ORDER BY followedAt DESC, rowid DESC")
+    fun observeFollowedArtists(): Flow<List<FollowedArtistEntity>>
+
+    @Query("SELECT * FROM followed_artists ORDER BY followedAt DESC, rowid DESC")
+    suspend fun followedArtists(): List<FollowedArtistEntity>
+
     // --- download pins ---
 
     @Query("SELECT videoId FROM pinned_songs")
@@ -220,6 +283,26 @@ internal interface LibraryDao {
     @Query("SELECT videoId FROM favorites")
     suspend fun favoriteIds(): List<String>
 
+    @Query("SELECT albumId FROM pinned_albums")
+    fun observePinnedAlbumIds(): Flow<List<String>>
+
+    /** Keeps the original `pinnedAt` when the album is already pinned. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPinnedAlbum(pin: PinnedAlbumEntity): Long
+
+    @Query("DELETE FROM pinned_albums WHERE albumId = :albumId")
+    suspend fun deletePinnedAlbum(albumId: String): Int
+
+    @Query("DELETE FROM pinned_albums")
+    suspend fun deleteAllPinnedAlbums(): Int
+
+    /** Every song of every pinned album, once. */
+    @Query(
+        """SELECT DISTINCT sas.videoId FROM saved_album_songs sas
+           JOIN pinned_albums pa ON pa.albumId = sas.albumId""",
+    )
+    suspend fun pinnedAlbumSongIds(): List<String>
+
     /** At most [LibraryRepository.MAX_QUERY_ARGS] ids per call. */
     @Query("SELECT * FROM songs WHERE videoId IN (:videoIds)")
     suspend fun songs(videoIds: List<String>): List<SongEntity>
@@ -240,4 +323,13 @@ internal interface LibraryDao {
 
     @Query("SELECT * FROM history ORDER BY playedAt, id")
     suspend fun allHistory(): List<HistoryEntity>
+
+    @Query("SELECT * FROM saved_albums ORDER BY savedAt, rowid")
+    suspend fun allSavedAlbums(): List<SavedAlbumEntity>
+
+    @Query("SELECT * FROM saved_album_songs ORDER BY albumId, position")
+    suspend fun allSavedAlbumSongs(): List<SavedAlbumSongEntity>
+
+    @Query("SELECT * FROM followed_artists ORDER BY followedAt, rowid")
+    suspend fun allFollowedArtists(): List<FollowedArtistEntity>
 }

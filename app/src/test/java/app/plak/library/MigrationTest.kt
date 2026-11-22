@@ -104,7 +104,7 @@ class MigrationTest {
             assertTrue(db.libraryDao().allSongs().all { it.artistId == null && it.albumId == null })
 
             val current = schema(db.openHelper.readableDatabase.version)
-            assertEquals(3, db.openHelper.readableDatabase.version)
+            assertEquals(CURRENT_VERSION, db.openHelper.readableDatabase.version)
             db.openHelper.readableDatabase.query("SELECT identity_hash FROM room_master_table").use { c ->
                 assertTrue(c.moveToFirst())
                 assertEquals(current["identityHash"]!!.jsonPrimitive.content, c.getString(0))
@@ -164,12 +164,12 @@ class MigrationTest {
         .allowMainThreadQueries()
         .build()
 
-    private fun assertIdentityOfVersion3(db: PlakDatabase) {
+    private fun assertIdentityOfCurrentVersion(db: PlakDatabase) {
         val sqlite = db.openHelper.readableDatabase
-        assertEquals(3, sqlite.version)
+        assertEquals(CURRENT_VERSION, sqlite.version)
         sqlite.query("SELECT identity_hash FROM room_master_table").use { c ->
             assertTrue(c.moveToFirst())
-            assertEquals(schema(3)["identityHash"]!!.jsonPrimitive.content, c.getString(0))
+            assertEquals(schema(CURRENT_VERSION)["identityHash"]!!.jsonPrimitive.content, c.getString(0))
         }
     }
 
@@ -188,7 +188,7 @@ class MigrationTest {
         }
 
     @Test
-    fun version2WithDataMigratesTo3KeepingEveryRowOfEveryTable() = runBlocking<Unit> {
+    fun version2WithDataMigratesToTheCurrentSchemaKeepingEveryRowOfEveryTable() = runBlocking<Unit> {
         val v2Columns = columns(2)
         assertEquals(
             setOf("songs", "favorites", "playlists", "playlist_songs", "history", "pinned_songs", "pinned_playlists"),
@@ -216,7 +216,7 @@ class MigrationTest {
         val db = openCurrent()
         try {
             val sqlite = db.openHelper.readableDatabase
-            assertIdentityOfVersion3(db)
+            assertIdentityOfCurrentVersion(db)
             assertEquals(before, dump(v2Columns) { sqlite.query(it) })
             sqlite.query("SELECT COUNT(*) FROM songs WHERE artistId IS NOT NULL OR albumId IS NOT NULL").use { c ->
                 assertTrue(c.moveToFirst())
@@ -237,12 +237,14 @@ class MigrationTest {
     }
 
     @Test
-    fun aDatabaseCreatedAtVersion3Validates() = runBlocking<Unit> {
+    fun aDatabaseCreatedAtTheCurrentVersionValidates() = runBlocking<Unit> {
         val db = openCurrent()
         try {
             val repo = LibraryRepository(db, TestClock(10_000))
             repo.setFavorite(song("fresh").copy(artistId = "UCa", albumId = "MPREb_b"), true)
-            assertIdentityOfVersion3(db)
+            repo.saveAlbum(AlbumDetails("MPREb_b", "Album", "Artist", "UCa", "2020", null), listOf(song("fresh")))
+            repo.followArtist("UCa", "Artist", null)
+            assertIdentityOfCurrentVersion(db)
             assertEquals("UCa", repo.getFavorites().single().artistId)
         } finally {
             db.close()
@@ -250,9 +252,156 @@ class MigrationTest {
         // Reopening the file it created passes Room's validation again.
         val again = openCurrent()
         try {
-            assertEquals("MPREb_b", LibraryRepository(again).getFavorites().single().albumId)
+            val repo = LibraryRepository(again)
+            assertEquals("MPREb_b", repo.getFavorites().single().albumId)
+            assertEquals(listOf("fresh"), repo.getSavedAlbum("MPREb_b")!!.songs.map { it.videoId })
+            assertEquals(listOf("UCa"), repo.getFollowedArtists().map { it.browseId })
         } finally {
             again.close()
+        }
+    }
+
+    /** Fills every table of version 3 with rows that reference each other. */
+    private fun SQLiteDatabase.fillVersion3() {
+        execSQL("INSERT INTO songs VALUES ('song0000001', 'Gidiyorum', 'Sezen Aksu', 'Album', '4:01', 'https://img/1.jpg', 'UCsezen', 'MPREb_x', 10)")
+        execSQL("INSERT INTO songs VALUES ('song0000002', 'Two', 'Artist', NULL, NULL, NULL, NULL, NULL, 11)")
+        execSQL("INSERT INTO songs VALUES ('song0000003', 'Three', 'Artist', NULL, '3:00', NULL, 'UCartist', NULL, 12)")
+        execSQL("INSERT INTO favorites VALUES ('song0000001', 100)")
+        execSQL("INSERT INTO favorites VALUES ('song0000003', 90)")
+        execSQL("INSERT INTO playlists (id, name, createdAt, updatedAt) VALUES (5, 'Araba', 200, 300)")
+        execSQL("INSERT INTO playlists (id, name, createdAt, updatedAt) VALUES (6, 'Bos', 201, 301)")
+        execSQL("INSERT INTO playlist_songs (playlistId, videoId, position, addedAt) VALUES (5, 'song0000002', 0, 210)")
+        execSQL("INSERT INTO playlist_songs (playlistId, videoId, position, addedAt) VALUES (5, 'song0000001', 1, 220)")
+        execSQL("INSERT INTO history (videoId, playedAt) VALUES ('song0000003', 400)")
+        execSQL("INSERT INTO history (videoId, playedAt) VALUES ('song0000001', 500)")
+        execSQL("INSERT INTO pinned_songs VALUES ('song0000002', 600)")
+        execSQL("INSERT INTO pinned_playlists VALUES (5, 700)")
+    }
+
+    @Test
+    fun version3WithDataMigratesTo4KeepingEveryRowOfEveryTable() = runBlocking<Unit> {
+        val v3Columns = columns(3)
+        assertEquals(
+            setOf("songs", "favorites", "playlists", "playlist_songs", "history", "pinned_songs", "pinned_playlists"),
+            v3Columns.keys,
+        )
+        lateinit var before: Map<String, List<List<String?>>>
+        createVersion(3) {
+            fillVersion3()
+            before = dump(v3Columns) { rawQuery(it, null) }
+        }
+        assertTrue(before.values.all { it.isNotEmpty() })
+
+        val db = openCurrent()
+        try {
+            val sqlite = db.openHelper.readableDatabase
+            assertIdentityOfCurrentVersion(db)
+            assertEquals(before, dump(v3Columns) { sqlite.query(it) })
+            for (table in listOf("saved_albums", "saved_album_songs", "followed_artists", "pinned_albums")) {
+                sqlite.query("SELECT COUNT(*) FROM `$table`").use { c ->
+                    assertTrue(c.moveToFirst())
+                    assertEquals(table, 0, c.getInt(0))
+                }
+            }
+
+            // The new tables work through the repository, with their foreign keys.
+            val repo = LibraryRepository(db, TestClock(10_000))
+            val one = repo.getSongs(listOf("song0000001")).values.single()
+            repo.saveAlbum(AlbumDetails("MPREb_x", "Album", "Sezen Aksu", "UCsezen", "1991", null), listOf(one, song("new")))
+            repo.setAlbumPinned("MPREb_x", true)
+            repo.followArtist("UCsezen", "Sezen Aksu", null)
+            assertEquals(setOf("song0000001", "new"), repo.getDownloadSources().pinnedAlbumSongIds)
+            // The old rows are untouched by the new ones.
+            assertEquals(before.filterKeys { it != "songs" }, dump(v3Columns.filterKeys { it != "songs" }) { sqlite.query(it) })
+            // Removing the album takes its songs and pin along; the songs stay cached.
+            repo.removeAlbum("MPREb_x")
+            assertEquals(emptySet<String>(), repo.getDownloadSources().pinnedAlbumSongIds)
+            assertEquals(1, repo.deleteUnreferencedSongs())
+            assertEquals(listOf("song0000001", "song0000002", "song0000003"), db.libraryDao().allSongs().map { it.videoId })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun version1WithDataInEveryTableMigratesThroughEveryVersionUnchanged() = runBlocking<Unit> {
+        val v1Columns = columns(1)
+        lateinit var before: Map<String, List<List<String?>>>
+        createVersion1 {
+            execSQL("INSERT INTO songs VALUES ('song0000001', 'Gidiyorum', 'Sezen Aksu', 'Album', '4:01', 'https://img/1.jpg', 10)")
+            execSQL("INSERT INTO songs VALUES ('song0000002', 'Two', 'Artist', NULL, NULL, NULL, 11)")
+            execSQL("INSERT INTO favorites VALUES ('song0000001', 100)")
+            execSQL("INSERT INTO playlists (id, name, createdAt, updatedAt) VALUES (5, 'Araba', 200, 300)")
+            execSQL("INSERT INTO playlist_songs (playlistId, videoId, position, addedAt) VALUES (5, 'song0000002', 0, 210)")
+            execSQL("INSERT INTO playlist_songs (playlistId, videoId, position, addedAt) VALUES (5, 'song0000001', 1, 220)")
+            execSQL("INSERT INTO history (videoId, playedAt) VALUES ('song0000002', 400)")
+            before = dump(v1Columns) { rawQuery(it, null) }
+        }
+        assertEquals(setOf("songs", "favorites", "playlists", "playlist_songs", "history"), before.keys)
+        assertTrue(before.values.all { it.isNotEmpty() })
+
+        val db = openCurrent()
+        try {
+            val sqlite = db.openHelper.readableDatabase
+            assertIdentityOfCurrentVersion(db)
+            assertEquals(before, dump(v1Columns) { sqlite.query(it) })
+            // Every table added since version 1 starts empty.
+            for (table in columns(CURRENT_VERSION).keys - v1Columns.keys) {
+                sqlite.query("SELECT COUNT(*) FROM `$table`").use { c ->
+                    assertTrue(c.moveToFirst())
+                    assertEquals(table, 0, c.getInt(0))
+                }
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migration3To4CreatesExactlyTheTablesAndIndicesOfTheExportedSchema() {
+        fun entities(version: Int) = schema(version)["entities"]!!.jsonArray.associate {
+            val table = it.jsonObject["tableName"]!!.jsonPrimitive.content
+            table to it.jsonObject
+        }
+        val v3 = entities(3)
+        val v4 = entities(4)
+        // Version 4 only adds tables; the old ones are declared exactly as before.
+        for (table in v3.keys) assertEquals(table, v3[table], v4[table])
+        assertEquals(setOf("saved_albums", "saved_album_songs", "followed_artists", "pinned_albums"), v4.keys - v3.keys)
+
+        createVersion(3) { fillVersion3() }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name)
+                .callback(object : SupportSQLiteOpenHelper.Callback(3) {
+                    override fun onCreate(db: SupportSQLiteDatabase) = Unit
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build(),
+        )
+        try {
+            val db = helper.writableDatabase
+            fun sqlOf(type: String, name: String): String? =
+                db.query("SELECT sql FROM sqlite_master WHERE type = ? AND name = ?", arrayOf(type, name)).use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            val oldSql = v3.keys.associateWith { sqlOf("table", it) }
+            Migrations.MIGRATION_3_4.migrate(db)
+            fun normalized(sql: String) = sql.replace("IF NOT EXISTS ", "").trim()
+            for (table in v4.keys - v3.keys) {
+                val entity = v4.getValue(table)
+                val expected = entity["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)
+                assertEquals(table, normalized(expected), sqlOf("table", table)?.let(::normalized))
+                entity["indices"]?.jsonArray?.forEach { index ->
+                    val indexName = index.jsonObject["name"]!!.jsonPrimitive.content
+                    val indexSql = index.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table)
+                    assertEquals(indexName, normalized(indexSql), sqlOf("index", indexName)?.let(::normalized))
+                }
+            }
+            // The old tables are as they were.
+            assertEquals(oldSql, v3.keys.associateWith { sqlOf("table", it) })
+        } finally {
+            helper.close()
         }
     }
 
@@ -297,5 +446,9 @@ class MigrationTest {
         } finally {
             helper.close()
         }
+    }
+
+    private companion object {
+        const val CURRENT_VERSION = 4
     }
 }
