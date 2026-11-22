@@ -25,8 +25,8 @@
             android:layout_height="match_parent"
             android:adjustViewBounds="true"
             android:importantForAccessibility="no"
-            android:maxWidth="120dp"
-            android:maxHeight="120dp"
+            android:maxWidth="160dp"
+            android:maxHeight="160dp"
             android:scaleType="fitCenter"
             android:src="@drawable/widget_art_placeholder" />
 
@@ -45,7 +45,7 @@
                 android:maxLines="2"
                 android:text="@string/widget_nothing_playing"
                 android:textColor="@color/widget_text"
-                android:textSize="16sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView

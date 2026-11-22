@@ -129,8 +129,8 @@ class WidgetModelTest {
 
     @Test
     fun `artwork size follows density and is capped`() {
-        assertEquals(120, WidgetArtwork.sizePx(1f))
-        assertEquals(240, WidgetArtwork.sizePx(2f))
+        assertEquals(160, WidgetArtwork.sizePx(1f))
+        assertEquals(320, WidgetArtwork.sizePx(2f))
         assertEquals(WidgetArtwork.MAX_PX, WidgetArtwork.sizePx(3.5f))
     }
 }

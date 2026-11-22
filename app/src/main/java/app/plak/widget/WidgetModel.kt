@@ -194,13 +194,13 @@ data class WidgetLayout(val shape: Shape, val allButtons: Boolean) {
 /** The artwork bitmap handed to the widget. */
 object WidgetArtwork {
     /** The largest the artwork is drawn (see `widget_side.xml` and `widget_tall.xml`). */
-    const val MAX_DISPLAY_DP = 120
+    const val MAX_DISPLAY_DP = 160
 
     /**
-     * Bitmaps travel inside the widget update; this keeps one at most 320x320 (400 KB), far
+     * Bitmaps travel inside the widget update; this keeps one at most 420x420 (700 KB), far
      * below the limit, whatever the screen density.
      */
-    const val MAX_PX = 320
+    const val MAX_PX = 420
 
     fun sizePx(density: Float): Int = (MAX_DISPLAY_DP * density).toInt().coerceIn(1, MAX_PX)
 }
