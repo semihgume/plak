@@ -102,8 +102,8 @@ object WidgetCommands {
 }
 
 /**
- * Which arrangement the widget uses at a size, and whether like and previous fit beside or
- * below the texts (they are left out when the width cannot hold all four buttons).
+ * Which arrangement the widget uses at a size, and whether like and previous are shown (they
+ * are left out when the width cannot hold all four buttons). Only the combinations in [ALL] exist.
  */
 data class WidgetLayout(val shape: Shape, val allButtons: Boolean) {
 
@@ -111,13 +111,16 @@ data class WidgetLayout(val shape: Shape, val allButtons: Boolean) {
         /** A slim single row: small artwork, texts, buttons on the right. */
         ROW,
 
+        /** One tall but narrow row (2x1): a small artwork and the texts, play and next below. */
+        COMPACT,
+
         /** One tall row (most launchers' 4x1): the artwork fills the height, texts above the buttons beside it. */
         SIDE,
 
-        /** Two rows: a big artwork and the texts, the buttons in a row below. */
+        /** Two wide rows: a big artwork with the texts beside it, the buttons in a row below. */
         TALL,
 
-        /** Three rows or more: the artwork on top, the texts centred under it, the buttons at the bottom. */
+        /** Three rows or more, or two narrow ones: the artwork on top, the texts centred under it, the buttons at the bottom. */
         BIG,
     }
 
@@ -125,9 +128,10 @@ data class WidgetLayout(val shape: Shape, val allButtons: Boolean) {
     val minSizeDp: SizeDp
         get() = when (shape) {
             Shape.ROW -> SizeDp(if (allButtons) ROW_ALL_BUTTONS_MIN_WIDTH_DP else MIN_WIDTH_DP, MIN_HEIGHT_DP)
+            Shape.COMPACT -> SizeDp(MIN_WIDTH_DP, SIDE_MIN_HEIGHT_DP)
             Shape.SIDE -> SizeDp(if (allButtons) SIDE_ALL_BUTTONS_MIN_WIDTH_DP else SIDE_MIN_WIDTH_DP, SIDE_MIN_HEIGHT_DP)
-            Shape.TALL -> SizeDp(if (allButtons) TALL_ALL_BUTTONS_MIN_WIDTH_DP else MIN_WIDTH_DP, TALL_MIN_HEIGHT_DP)
-            Shape.BIG -> SizeDp(if (allButtons) TALL_ALL_BUTTONS_MIN_WIDTH_DP else MIN_WIDTH_DP, BIG_MIN_HEIGHT_DP)
+            Shape.TALL -> SizeDp(WIDE_MIN_WIDTH_DP, TALL_MIN_HEIGHT_DP)
+            Shape.BIG -> if (allButtons) SizeDp(WIDE_MIN_WIDTH_DP, BIG_MIN_HEIGHT_DP) else SizeDp(MIN_WIDTH_DP, TALL_MIN_HEIGHT_DP)
         }
 
     data class SizeDp(val width: Int, val height: Int)
@@ -140,7 +144,8 @@ data class WidgetLayout(val shape: Shape, val allButtons: Boolean) {
         /**
          * From this height the artwork fills the row and the buttons sit under the texts: two
          * text lines, a 40 dp button row and the padding need about 94 dp. Measured on a Mi 8
-         * (2026-11-22): a 4x1 widget is about 102 dp high and 276 dp wide in portrait.
+         * (2026-11-22): a 4x1 widget is about 102 dp high and 276 dp wide in portrait, a 2x1
+         * one about 130 dp wide.
          */
         const val SIDE_MIN_HEIGHT_DP = 90
 
@@ -150,10 +155,10 @@ data class WidgetLayout(val shape: Shape, val allButtons: Boolean) {
         /** Four buttons beside the artwork (they share what the artwork leaves). */
         const val SIDE_ALL_BUTTONS_MIN_WIDTH_DP = 250
 
-        /** From this height the buttons move below the artwork (a 4x2 widget is about 220 dp high in portrait). */
+        /** From this height the buttons get their own row at the bottom (a 4x2 widget is about 220 dp high in portrait). */
         const val TALL_MIN_HEIGHT_DP = 160
 
-        /** From this height the artwork goes on top (a 4x3 widget is about 340 dp high in portrait). */
+        /** From this height the artwork goes on top at any width (a 4x3 widget is about 340 dp high in portrait). */
         const val BIG_MIN_HEIGHT_DP = 280
 
         /**
@@ -162,25 +167,34 @@ data class WidgetLayout(val shape: Shape, val allButtons: Boolean) {
          */
         const val ROW_ALL_BUTTONS_MIN_WIDTH_DP = 270
 
-        /** Below the artwork the buttons only need their own width. */
-        const val TALL_ALL_BUTTONS_MIN_WIDTH_DP = 200
+        /** From this width a row of buttons holds all four, and texts fit beside a big artwork. */
+        const val WIDE_MIN_WIDTH_DP = 200
 
         /** Every layout, for the size-mapped RemoteViews of Android 12+. */
-        val ALL: List<WidgetLayout> = Shape.entries.flatMap { listOf(WidgetLayout(it, false), WidgetLayout(it, true)) }
+        val ALL: List<WidgetLayout> = listOf(
+            WidgetLayout(Shape.ROW, allButtons = false),
+            WidgetLayout(Shape.ROW, allButtons = true),
+            WidgetLayout(Shape.COMPACT, allButtons = false),
+            WidgetLayout(Shape.SIDE, allButtons = false),
+            WidgetLayout(Shape.SIDE, allButtons = true),
+            WidgetLayout(Shape.TALL, allButtons = true),
+            WidgetLayout(Shape.BIG, allButtons = false),
+            WidgetLayout(Shape.BIG, allButtons = true),
+        )
 
         fun forSize(widthDp: Int, heightDp: Int): WidgetLayout {
-            val shape = when {
-                heightDp >= BIG_MIN_HEIGHT_DP -> Shape.BIG
-                heightDp >= TALL_MIN_HEIGHT_DP -> Shape.TALL
-                heightDp >= SIDE_MIN_HEIGHT_DP && widthDp >= SIDE_MIN_WIDTH_DP -> Shape.SIDE
-                else -> Shape.ROW
+            val wide = widthDp >= WIDE_MIN_WIDTH_DP
+            return when {
+                heightDp >= BIG_MIN_HEIGHT_DP -> WidgetLayout(Shape.BIG, wide)
+                heightDp >= TALL_MIN_HEIGHT_DP -> if (wide) WidgetLayout(Shape.TALL, true) else WidgetLayout(Shape.BIG, false)
+                heightDp >= SIDE_MIN_HEIGHT_DP ->
+                    if (widthDp >= SIDE_MIN_WIDTH_DP) {
+                        WidgetLayout(Shape.SIDE, widthDp >= SIDE_ALL_BUTTONS_MIN_WIDTH_DP)
+                    } else {
+                        WidgetLayout(Shape.COMPACT, false)
+                    }
+                else -> WidgetLayout(Shape.ROW, widthDp >= ROW_ALL_BUTTONS_MIN_WIDTH_DP)
             }
-            val allButtons = widthDp >= when (shape) {
-                Shape.ROW -> ROW_ALL_BUTTONS_MIN_WIDTH_DP
-                Shape.SIDE -> SIDE_ALL_BUTTONS_MIN_WIDTH_DP
-                Shape.TALL, Shape.BIG -> TALL_ALL_BUTTONS_MIN_WIDTH_DP
-            }
-            return WidgetLayout(shape, allButtons)
         }
 
         /**

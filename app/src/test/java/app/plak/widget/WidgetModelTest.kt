@@ -81,15 +81,17 @@ class WidgetModelTest {
         assertEquals(WidgetLayout(Shape.SIDE, allButtons = true), WidgetLayout.forSize(276, 102))
         // 3x1: the same with play and next only.
         assertEquals(WidgetLayout(Shape.SIDE, allButtons = false), WidgetLayout.forSize(203, 102))
-        // 2x1: too narrow for the big artwork; the slim row with play and next.
-        assertEquals(WidgetLayout(Shape.ROW, allButtons = false), WidgetLayout.forSize(130, 102))
+        // 2x1: too narrow for the big artwork; small artwork and texts above play and next.
+        assertEquals(WidgetLayout(Shape.COMPACT, allButtons = false), WidgetLayout.forSize(130, 102))
         // 4x2 in portrait: buttons below; in landscape it is one tall row.
         assertEquals(WidgetLayout(Shape.TALL, allButtons = true), WidgetLayout.forSize(276, 220))
         assertEquals(WidgetLayout(Shape.SIDE, allButtons = true), WidgetLayout.forSize(554, 116))
         // 4x3 in portrait: the artwork on top.
         assertEquals(WidgetLayout(Shape.BIG, allButtons = true), WidgetLayout.forSize(276, 340))
-        // 2x2: buttons below, play and next only.
-        assertEquals(WidgetLayout(Shape.TALL, allButtons = false), WidgetLayout.forSize(130, 220))
+        // 2x2: the artwork on top, play and next only.
+        assertEquals(WidgetLayout(Shape.BIG, allButtons = false), WidgetLayout.forSize(130, 220))
+        // Every layout forSize can return is one of the variants.
+        for (w in 110..600 step 7) for (h in 40..400 step 7) assertTrue(WidgetLayout.forSize(w, h) in WidgetLayout.ALL)
         // 4x1 in landscape: one slim wide row.
         assertEquals(WidgetLayout(Shape.ROW, allButtons = true), WidgetLayout.forSize(554, 51))
     }
