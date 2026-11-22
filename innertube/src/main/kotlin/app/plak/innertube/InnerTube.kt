@@ -1,6 +1,8 @@
 package app.plak.innertube
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 /**
@@ -124,6 +126,39 @@ class InnerTube(
             CatalogParser.homeContinuation(catalogRequests.browseContinuation(continuation))
         }
 
+    // The discovery pages. A category page can be megabytes; reading and parsing it runs on a
+    // background thread so that a caller on the main thread is not held up.
+
+    override suspend fun moodsAndGenres(): MoodsPage =
+        catalog("moods", { "${it.sections.size} sections, ${it.sections.sumOf { s -> s.categories.size }} categories" }) {
+            withContext(Dispatchers.IO) { CatalogParser.moodsAndGenres(catalogRequests.browse(MOODS_BROWSE_ID)) }
+        }
+
+    override suspend fun moodCategory(params: String): ShelvesPage =
+        catalog("mood category", ::describeShelves) {
+            withContext(Dispatchers.IO) {
+                CatalogParser.shelvesPage(catalogRequests.browse(CatalogItemParser.MOOD_CATEGORY_BROWSE_ID, params))
+            }
+        }
+
+    override suspend fun charts(): ShelvesPage =
+        catalog("charts", ::describeShelves) {
+            withContext(Dispatchers.IO) { CatalogParser.shelvesPage(catalogRequests.browse(CHARTS_BROWSE_ID)) }
+        }
+
+    override suspend fun newReleases(): ShelvesPage =
+        catalog("new releases", ::describeShelves) {
+            withContext(Dispatchers.IO) { CatalogParser.shelvesPage(catalogRequests.browse(NEW_RELEASES_BROWSE_ID)) }
+        }
+
+    override suspend fun cardGrid(more: ShelfMore.Grid): List<CatalogItem> =
+        catalog("card grid", { "${it.size} items" }) {
+            withContext(Dispatchers.IO) { CatalogParser.cardGrid(catalogRequests.browse(more.browseId, more.params)) }
+        }
+
+    private fun describeShelves(page: ShelvesPage) =
+        "${page.shelves.size} shelves, ${page.shelves.sumOf { it.items.size }} items"
+
     private suspend fun <T> catalog(kind: String, summary: (T) -> String, block: suspend () -> T): T {
         val started = System.nanoTime()
         return try {
@@ -163,5 +198,8 @@ class InnerTube(
         const val TAG_SEARCH = "search"
         const val TAG_CATALOG = "catalog"
         const val HOME_BROWSE_ID = "FEmusic_home"
+        const val MOODS_BROWSE_ID = "FEmusic_moods_and_genres"
+        const val CHARTS_BROWSE_ID = "FEmusic_charts"
+        const val NEW_RELEASES_BROWSE_ID = "FEmusic_new_releases"
     }
 }

@@ -77,10 +77,12 @@ fun CatalogItem.route(): Any? = when (this) {
     is Song -> null
 }
 
-/** The page behind a shelf's "Show all"; [shelfTitle] titles the album grid. */
+/** The page behind a shelf's "Show all"; [shelfTitle] titles the grid or category page. */
 fun ShelfMore.route(shelfTitle: String): Any = when (this) {
     is ShelfMore.Playlist -> CatalogPlaylistRoute(playlistId, params)
     is ShelfMore.Albums -> ArtistAlbumsRoute(browseId, params, shelfTitle)
+    is ShelfMore.Category -> MoodCategoryRoute(params, shelfTitle)
+    is ShelfMore.Grid -> CardGridRoute(browseId, params, shelfTitle)
 }
 
 // --- shelf layout ---
@@ -180,6 +182,11 @@ fun LazyListScope.shelfItems(
 
 @Composable
 fun ShelfHeader(title: String, onShowAll: (() -> Unit)?) {
+    // An untitled grid (the mix at the top of the new releases) gets a gap, not an empty heading.
+    if (title.isBlank() && onShowAll == null) {
+        Spacer(Modifier.height(16.dp))
+        return
+    }
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,

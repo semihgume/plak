@@ -258,6 +258,56 @@ class LiveTest {
         assertEquals(item.browseId, back.songs.first().albumId)
     }
 
+    @Test
+    fun k_moodsAndCategories() {
+        val index = live { catalog.moodsAndGenres() }
+        index.sections.forEach { s -> println("moods section: ${s.title} (${s.categories.size}): ${s.categories.joinToString { it.title }}") }
+        assertTrue("expected the moods and the genres sections", index.sections.size >= 2)
+        val categories = index.sections.flatMap { it.categories }
+        assertTrue(categories.all { it.params.isNotBlank() && it.title.isNotBlank() })
+        assertTrue("no stripe colours", categories.any { it.stripeColor != null })
+        // Every mood and genre category opens with shelves; mood pages link to sub-categories.
+        val withMore = index.sections.first().categories.firstNotNullOf { category ->
+            val page = live { catalog.moodCategory(category.params) }
+            println("category ${page.title}: ${page.shelves.map { "${it.title} (${it.items.size}) more=${it.more}" }}")
+            assertTrue("empty category ${category.title}", page.shelves.isNotEmpty())
+            page.shelves.firstNotNullOfOrNull { it.more as? ShelfMore.Category }
+        }
+        val sub = live { catalog.moodCategory(withMore.params) }
+        println("sub-category ${sub.title}: ${sub.shelves.map { "${it.title} (${it.items.size})" }}")
+        assertTrue(sub.shelves.isNotEmpty())
+        val genre = live { catalog.moodCategory(index.sections.last().categories.first().params) }
+        println("genre ${genre.title}: ${genre.shelves.map { "${it.title} (${it.items.size})" }}")
+        assertTrue(genre.shelves.isNotEmpty())
+    }
+
+    @Test
+    fun l_charts() {
+        val page = live { catalog.charts() }
+        page.shelves.forEach { println("charts shelf: ${it.title} (${it.items.size} ${it.items.first()::class.simpleName}); first: ${it.items.first()}") }
+        assertTrue(page.title.isNotBlank())
+        assertTrue("no chart playlists", page.shelves.any { s -> s.items.any { it is PlaylistItem } })
+        assertTrue("no top artists", page.shelves.any { s -> s.items.any { it is ArtistItem } })
+        val chart = page.shelves.flatMap { it.items }.filterIsInstance<PlaylistItem>().first()
+        val playlist = live { catalog.playlist(chart.playlistId) }
+        println("chart playlist: ${playlist.title}, owner=${playlist.owner}, ${playlist.songs.size} songs")
+        assertTrue(playlist.songs.isNotEmpty())
+    }
+
+    @Test
+    fun m_newReleasesAndGrids() {
+        val page = live { catalog.newReleases() }
+        page.shelves.forEach { println("new releases shelf: '${it.title}' (${it.items.size}) more=${it.more}") }
+        val grids = page.shelves.mapNotNull { it.more as? ShelfMore.Grid }
+        assertEquals("expected the albums and the videos grids", 2, grids.size)
+        for (grid in grids) {
+            val items = live { catalog.cardGrid(grid) }
+            println("grid ${grid.browseId}: ${items.size} items, ${items.groupingBy { it::class.simpleName }.eachCount()}")
+            assertTrue("grid ${grid.browseId} is short", items.size >= 20)
+        }
+        catalogEvents.forEach { println("event: $it") }
+    }
+
     private fun get(stream: AudioStream, start: Long, end: Long) = http.newCall(
         Request.Builder().url(stream.url)
             .header("User-Agent", stream.userAgent)

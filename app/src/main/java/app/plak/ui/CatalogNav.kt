@@ -115,6 +115,7 @@ fun NavGraphBuilder.catalogPages(
             onOpen = { route -> navController.openFrom(entry, route) },
         )
     }
+    discoveryPages(navController, library, playList)
 }
 
 /** Opens [route] from the page of [entry], unless that page is no longer the resumed one (a double tap). */

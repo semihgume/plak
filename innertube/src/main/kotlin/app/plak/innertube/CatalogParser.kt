@@ -3,6 +3,8 @@ package app.plak.innertube
 import app.plak.innertube.CatalogItemParser.bestThumbnail
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /**
  * Turns `search`, `music/get_search_suggestions` and `browse` responses into the pages of
@@ -256,6 +258,58 @@ internal object CatalogParser {
         val shelves = list.arr("contents").objs().mapNotNull(CatalogItemParser::shelf)
         return HomePage(shelves, nextContinuation(list.arr("continuations")))
     }
+
+    // -------------------------------------------------------- moods, charts, new releases
+
+    /**
+     * The moods & genres index: `gridRenderer`s of `musicNavigationButtonRenderer`s, each a
+     * category with its label, stripe colour and `params`. A button that leads anywhere else is
+     * skipped, as is a section without buttons.
+     */
+    fun moodsAndGenres(root: JsonObject): MoodsPage {
+        val sections = singleColumnSections(root)
+            ?: throw ParseException("Moods response has no section list")
+        val groups = sections.mapNotNull { section ->
+            val grid = section.obj("gridRenderer") ?: return@mapNotNull null
+            val categories = grid.arr("items").objs().mapNotNull { it.obj("musicNavigationButtonRenderer")?.let(::moodButton) }
+            if (categories.isEmpty()) return@mapNotNull null
+            MoodSection(grid.obj("header")?.obj("gridHeaderRenderer")?.obj("title").text().orEmpty(), categories)
+        }
+        return MoodsPage(pageTitle(root).orEmpty(), groups)
+    }
+
+    private fun moodButton(button: JsonObject): MoodCategory? {
+        val browse = button.obj("clickCommand")?.obj("browseEndpoint") ?: return null
+        if (browse.str("browseId") != CatalogItemParser.MOOD_CATEGORY_BROWSE_ID) return null
+        val params = browse.str("params").nonBlank() ?: return null
+        val title = button.obj("buttonText").text() ?: return null
+        // An unsigned 32-bit ARGB value written as a decimal number.
+        val color = (button.obj("solid")?.get("leftStripeColor") as? JsonPrimitive)?.longOrNull
+            ?.takeIf { it in 0..0xFFFFFFFFL }?.toInt()
+        return MoodCategory(title, params, color)
+    }
+
+    /**
+     * A page of carousels and card grids under a `musicHeaderRenderer` title: a mood or genre
+     * category, the charts, the new releases. Shelves of kinds we do not model (the charts'
+     * country menu, podcasts) are left out; a page can end up without shelves.
+     */
+    fun shelvesPage(root: JsonObject): ShelvesPage {
+        val sections = singleColumnSections(root)
+            ?: throw ParseException("Shelves response has no section list")
+        val shelves = sections.mapNotNull { CatalogItemParser.shelf(it) ?: CatalogItemParser.gridShelf(it) }
+        return ShelvesPage(pageTitle(root).orEmpty(), shelves)
+    }
+
+    /** All cards of the grids of a page (the new albums or new music videos), any kind, in order. */
+    fun cardGrid(root: JsonObject): List<CatalogItem> {
+        val sections = singleColumnSections(root)
+            ?: throw ParseException("Grid response has no section list")
+        return sections.flatMap { CatalogItemParser.gridShelf(it)?.items.orEmpty() }
+    }
+
+    private fun pageTitle(root: JsonObject): String? =
+        root.obj("header")?.obj("musicHeaderRenderer")?.obj("title").text()
 
     // ---------------------------------------------------------------------------- helpers
 

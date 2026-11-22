@@ -22,6 +22,18 @@ internal object CatalogItemParser {
     private val DURATION = Regex("""^\d+(:\d\d)+$""")
     private val YEAR = Regex("""^\d{4}$""")
     private const val GREY_OUT = "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
+    /**
+     * "YouTube Music" is the same in every language; the charts owner is translated, and
+     * "YouTube Listeleri" is its Turkish name (measured 2026-11-22). Other languages' names of
+     * it are not known and still show.
+     */
+    private val SERVICE_NAMES = setOf("YouTube Music", "YouTube Charts", "YouTube Listeleri")
+
+    /** The browse id of every mood and genre category page; the category itself is in `params`. */
+    const val MOOD_CATEGORY_BROWSE_ID = "FEmusic_moods_and_genres_category"
+
+    /** `FEmusic_new_releases_albums` and `FEmusic_new_releases_videos`, the grids behind the new releases page. */
+    private const val NEW_RELEASES_GRID_PREFIX = "FEmusic_new_releases_"
 
     private enum class Kind { ALBUM, ARTIST, PLAYLIST }
 
@@ -106,7 +118,21 @@ internal object CatalogItemParser {
         return null
     }
 
-    /** The full list behind a shelf, when it is a playlist or an album grid; null for anything else. */
+    /**
+     * A `gridRenderer` of cards as a shelf (on mood, genre and new-release pages), or null when
+     * it is something else or holds no card we understand. Its title is empty when it has none.
+     */
+    fun gridShelf(section: JsonObject): Shelf? {
+        val grid = section.obj("gridRenderer") ?: return null
+        val items = grid.arr("items").objs().mapNotNull { it.obj("musicTwoRowItemRenderer")?.let(::card) }
+        if (items.isEmpty()) return null
+        return Shelf(grid.obj("header")?.obj("gridHeaderRenderer")?.obj("title").text().orEmpty(), items)
+    }
+
+    /**
+     * The full list behind a shelf: a playlist, an album grid, another mood or genre category,
+     * or a grid of new releases; null for anything else.
+     */
     fun shelfMore(navigation: JsonObject?): ShelfMore? {
         val browse = navigation?.obj("browseEndpoint") ?: return null
         val id = browse.str("browseId").nonBlank() ?: return null
@@ -117,6 +143,8 @@ internal object CatalogItemParser {
             null -> when {
                 id.startsWith("VL") -> ShelfMore.Playlist(id.removePrefix("VL"), params)
                 id.startsWith("MPAD") -> ShelfMore.Albums(id, params)
+                id == MOOD_CATEGORY_BROWSE_ID -> params?.let { ShelfMore.Category(it) }
+                id.startsWith(NEW_RELEASES_GRID_PREFIX) -> ShelfMore.Grid(id, params)
                 else -> null
             }
             else -> null
@@ -133,11 +161,11 @@ internal object CatalogItemParser {
     }
 
     /**
-     * True for the service's own name where it stands as the owner of an editorial playlist.
-     * The app shows no branding of the service, so that owner is left out; the name is the same
-     * in every language.
+     * True for the service's own names where they stand as the owner of an editorial playlist or
+     * chart. The app shows no branding of the service, so that owner is left out. Exact names
+     * only: a title that merely mentions the service is shown as it comes.
      */
-    fun isServiceName(text: String?): Boolean = text?.trim() == "YouTube Music"
+    fun isServiceName(text: String?): Boolean = text?.trim() in SERVICE_NAMES
 
     /** Splits runs into fields at the `" • "` separator runs, dropping fields without text. */
     fun fields(runs: List<JsonObject>): List<List<JsonObject>> {

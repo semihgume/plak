@@ -4,7 +4,10 @@ import app.plak.innertube.AlbumItem
 import app.plak.innertube.AlbumPage
 import app.plak.innertube.ArtistPage
 import app.plak.innertube.CatalogApi
+import app.plak.innertube.CatalogItem
 import app.plak.innertube.HomePage
+import app.plak.innertube.MoodsPage
+import app.plak.innertube.ShelvesPage
 import app.plak.innertube.PlaylistPage
 import app.plak.innertube.SearchFilter
 import app.plak.innertube.SearchPage
@@ -59,6 +62,35 @@ internal class FakeCatalog : CatalogApi {
     override suspend fun homeContinuation(continuation: String): HomePage {
         calls += "home:$continuation"
         return homeContinuationHandler(continuation)
+    }
+
+    var moodsHandler: suspend () -> MoodsPage = { error("moods not set") }
+    var shelvesHandler: suspend (String) -> ShelvesPage = { error("shelves page not set") }
+    var gridHandler: suspend (ShelfMore.Grid) -> List<CatalogItem> = { error("grid not set") }
+
+    override suspend fun moodsAndGenres(): MoodsPage {
+        calls += "moods"
+        return moodsHandler()
+    }
+
+    override suspend fun moodCategory(params: String): ShelvesPage {
+        calls += "category:$params"
+        return shelvesHandler("category:$params")
+    }
+
+    override suspend fun charts(): ShelvesPage {
+        calls += "charts"
+        return shelvesHandler("charts")
+    }
+
+    override suspend fun newReleases(): ShelvesPage {
+        calls += "new releases"
+        return shelvesHandler("new releases")
+    }
+
+    override suspend fun cardGrid(more: ShelfMore.Grid): List<CatalogItem> {
+        calls += "grid:${more.browseId}"
+        return gridHandler(more)
     }
 }
 

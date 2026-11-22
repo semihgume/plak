@@ -43,6 +43,17 @@ import kotlinx.serialization.Serializable
 /** The full album or singles list of an artist; [title] is the shelf title it was opened from. */
 @Serializable data class ArtistAlbumsRoute(val browseId: String, val params: String?, val title: String)
 
+// Discovery pages, opened from the top of the Explore tab; registered with the catalog pages.
+@Serializable data object MoodsRoute
+
+/** A mood or genre category; [title] is the button or shelf it was opened from, shown until the page's own arrives. */
+@Serializable data class MoodCategoryRoute(val params: String, val title: String)
+@Serializable data object ChartsRoute
+@Serializable data object NewReleasesRoute
+
+/** Every card behind a new-releases shelf; [title] is that shelf's title. */
+@Serializable data class CardGridRoute(val browseId: String, val params: String?, val title: String)
+
 @Serializable data object SettingsRoute
 @Serializable data object EventLogRoute
 @Serializable data object EqualizerRoute

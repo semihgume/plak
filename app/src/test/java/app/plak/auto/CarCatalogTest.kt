@@ -273,4 +273,10 @@ internal class FakeCatalogApi : CatalogApi {
         calls += "home:$continuation"
         return homeMore(continuation)
     }
+
+    override suspend fun moodsAndGenres(): app.plak.innertube.MoodsPage = error("unused")
+    override suspend fun moodCategory(params: String): app.plak.innertube.ShelvesPage = error("unused")
+    override suspend fun charts(): app.plak.innertube.ShelvesPage = error("unused")
+    override suspend fun newReleases(): app.plak.innertube.ShelvesPage = error("unused")
+    override suspend fun cardGrid(more: ShelfMore.Grid): List<app.plak.innertube.CatalogItem> = error("unused")
 }

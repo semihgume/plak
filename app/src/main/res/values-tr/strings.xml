@@ -255,6 +255,11 @@
     <string name="link_failed_message">Bağlantı açılamadı.</string>
     <string name="link_no_connection_message">Bağlantı açılamadı: internet bağlantısı yok.</string>
     <string name="no_link_message">Paylaşılan metinde şarkı, albüm, sanatçı ya da liste bağlantısı bulunamadı.</string>
+
+    <!-- Keşif sayfaları: ruh halleri ve türler, listeler, yeni çıkanlar -->
+    <string name="discovery_moods">Ruh halleri ve türler</string>
+    <string name="discovery_charts">Listeler</string>
+    <string name="discovery_new_releases">Yeni çıkanlar</string>
     <!-- Araba ekranında (Android Auto) gösterilir; kısa tutun. -->
     <string name="auto_error_no_connection">İnternet bağlantısı yok</string>
     <string name="auto_error_song_unplayable">Bu şarkı çalınamıyor</string>

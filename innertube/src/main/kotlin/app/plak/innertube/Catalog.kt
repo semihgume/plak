@@ -90,11 +90,20 @@ sealed interface ShelfMore {
 
     /** A grid of albums: load with [CatalogApi.artistAlbums]. */
     data class Albums(val browseId: String, val params: String?) : ShelfMore
+
+    /** Another mood or genre category (a mood page's sub-category): open with [CatalogApi.moodCategory]. */
+    data class Category(val params: String) : ShelfMore
+
+    /**
+     * A page of cards of any kind, such as all new albums or all new music videos: load with
+     * [CatalogApi.cardGrid].
+     */
+    data class Grid(val browseId: String, val params: String?) : ShelfMore
 }
 
 /**
- * A titled group of items on an artist page or the home page. [items] is never empty and can
- * mix kinds. [more] is null when the shelf is complete or its full list is not one we can open.
+ * A titled group of items on an artist page, the home page or a [ShelvesPage]. [items] is never
+ * empty and can mix kinds. [title] is empty only for the untitled grids of a [ShelvesPage]. [more] is null when the shelf is complete or its full list is not one we can open.
  */
 data class Shelf(val title: String, val items: List<CatalogItem>, val more: ShelfMore? = null)
 
@@ -138,6 +147,29 @@ data class SongsPage(val songs: List<Song>, val unavailableCount: Int, val conti
 data class HomePage(val shelves: List<Shelf>, val continuation: String?)
 
 /**
+ * A page that is only a list of shelves, with its own title: a mood or genre category, the
+ * charts, the new releases. Some of its shelves can have an empty title (an untitled grid).
+ */
+data class ShelvesPage(val title: String, val shelves: List<Shelf>)
+
+/**
+ * One button of the moods & genres index. The list is regional and seasonal (it follows where
+ * the request comes from, not the request's region), so it is never hard-coded.
+ */
+data class MoodCategory(
+    val title: String,
+    /** Opens the category with [CatalogApi.moodCategory]; the same in every language. */
+    val params: String,
+    /** The colour of the button's stripe as ARGB, when given. */
+    val stripeColor: Int?,
+)
+
+/** A titled group of the index, such as "Moods & moments" or "Genres". [categories] is never empty. */
+data class MoodSection(val title: String, val categories: List<MoodCategory>)
+
+data class MoodsPage(val title: String, val sections: List<MoodSection>)
+
+/**
  * The catalog requests of [InnerTube], as an interface so that callers can be tested with a fake.
  * Every function throws an [InnerTubeException] on failure ([NetworkException] when the service
  * could not be reached, [ParseException] when its answer was not understood).
@@ -167,4 +199,18 @@ interface CatalogApi {
 
     /** More shelves of the home page; its `continuation` is null on the last page. */
     suspend fun homeContinuation(continuation: String): HomePage
+
+    /** The index of moods and genres. */
+    suspend fun moodsAndGenres(): MoodsPage
+
+    /** The shelves of one mood or genre, from [MoodCategory.params] or [ShelfMore.Category.params]. */
+    suspend fun moodCategory(params: String): ShelvesPage
+
+    /** The charts of the country the service picks for the listener (it goes by where the request comes from). */
+    suspend fun charts(): ShelvesPage
+
+    suspend fun newReleases(): ShelvesPage
+
+    /** Every card behind a [ShelfMore.Grid]: items of any kind, in page order. */
+    suspend fun cardGrid(more: ShelfMore.Grid): List<CatalogItem>
 }

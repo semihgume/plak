@@ -70,9 +70,16 @@ fun ExploreScreen(
             }
         },
     ) { padding ->
+        // The discovery entries stay at the top whether or not the home page loaded.
         when (state) {
-            PageState.Loading -> PageLoading(Modifier.padding(padding))
-            is PageState.Failed -> PageError(state, onRetry, Modifier.padding(padding))
+            PageState.Loading -> Column(Modifier.padding(padding)) {
+                DiscoveryEntryRow(onOpen)
+                PageLoading(Modifier.weight(1f))
+            }
+            is PageState.Failed -> Column(Modifier.padding(padding)) {
+                DiscoveryEntryRow(onOpen)
+                PageError(state, onRetry, Modifier.weight(1f))
+            }
             is PageState.Loaded -> ExploreShelves(state.page, padding, favoriteIds, onRefresh, onLoadMore, onNearEnd, onOpen, onPlay)
         }
     }
@@ -90,7 +97,10 @@ private fun ExploreShelves(
     onPlay: (songs: List<Song>, index: Int) -> Unit,
 ) {
     if (content.shelves.isEmpty() && content.continuation == null) {
-        EmptyMessage(stringResource(R.string.explore_empty), Modifier.padding(padding))
+        Column(Modifier.padding(padding)) {
+            DiscoveryEntryRow(onOpen)
+            EmptyMessage(stringResource(R.string.explore_empty), Modifier.weight(1f))
+        }
         return
     }
     val listState = rememberLazyListState()
@@ -111,6 +121,7 @@ private fun ExploreShelves(
         modifier = Modifier.fillMaxSize(),
         contentPadding = padding.plusBottom(8.dp),
     ) {
+        item(key = "discovery", contentType = "discovery") { DiscoveryEntryRow(onOpen) }
         if (content.refreshFailed) {
             item(key = "refresh-failed", contentType = "refresh-failed") {
                 Row(

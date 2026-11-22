@@ -409,6 +409,11 @@ class SearchViewModelTest {
         override suspend fun playlistContinuation(continuation: String): SongsPage = error("unused")
         override suspend fun home(): HomePage = error("unused")
         override suspend fun homeContinuation(continuation: String): HomePage = error("unused")
+        override suspend fun moodsAndGenres(): app.plak.innertube.MoodsPage = error("unused")
+        override suspend fun moodCategory(params: String): app.plak.innertube.ShelvesPage = error("unused")
+        override suspend fun charts(): app.plak.innertube.ShelvesPage = error("unused")
+        override suspend fun newReleases(): app.plak.innertube.ShelvesPage = error("unused")
+        override suspend fun cardGrid(more: ShelfMore.Grid): List<CatalogItem> = error("unused")
     }
 
     private companion object {

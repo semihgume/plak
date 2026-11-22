@@ -257,6 +257,11 @@
     <string name="link_failed_message">Couldn’t open the link.</string>
     <string name="link_no_connection_message">Couldn’t open the link: no internet connection.</string>
     <string name="no_link_message">No song, album, artist or playlist link was found in what was shared.</string>
+
+    <!-- Discovery pages: moods and genres, charts, new releases -->
+    <string name="discovery_moods">Moods &amp; genres</string>
+    <string name="discovery_charts">Charts</string>
+    <string name="discovery_new_releases">New releases</string>
     <!-- Shown on the car screen (Android Auto); keep them short. -->
     <string name="auto_error_no_connection">No internet connection</string>
     <string name="auto_error_song_unplayable">This song can’t be played</string>
