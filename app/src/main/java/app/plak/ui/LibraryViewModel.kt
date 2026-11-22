@@ -15,6 +15,7 @@ import app.plak.library.InvalidBackupException
 import app.plak.library.LibraryBackup
 import app.plak.library.LibraryRepository
 import app.plak.library.PlaylistSummary
+import app.plak.library.RemovedPlaylistEntry
 import app.plak.sorting.ListSortPrefs
 import app.plak.sorting.PlaylistSort
 import app.plak.sorting.PlaylistSortKey
@@ -43,6 +44,8 @@ sealed interface LibraryEvent {
     data class AddedToPlaylist(val playlistName: String, val count: Int) : LibraryEvent
     data class PlaylistCreated(val name: String) : LibraryEvent
     data class PlaylistDeleted(val name: String) : LibraryEvent
+    /** A song left a playlist; the snackbar offers [removed] for undo through [LibraryViewModel.undoRemoval]. */
+    data class RemovedFromPlaylist(val removed: RemovedPlaylistEntry) : LibraryEvent
     data object HistoryCleared : LibraryEvent
     data object BackupSaved : LibraryEvent
     /** A library write failed; [detail] is the technical reason. */
@@ -152,7 +155,12 @@ class LibraryViewModel(
     /** Picks how the Library screen orders the playlists; the current key again flips the direction. */
     fun selectPlaylistSort(key: PlaylistSortKey) = sorts.setPlaylistSort(sorts.playlistSort.value.select(key))
 
-    fun removeFromPlaylist(entryId: Long) = write { library.removeFromPlaylist(entryId) }
+    fun removeFromPlaylist(entryId: Long) = write {
+        library.takeFromPlaylist(entryId)?.let { _events.send(LibraryEvent.RemovedFromPlaylist(it)) }
+    }
+
+    /** Puts a song removed from a playlist back where it was; does nothing if the playlist is gone. */
+    fun undoRemoval(removed: RemovedPlaylistEntry) = write { library.restoreToPlaylist(removed) }
 
     fun moveInPlaylist(playlistId: Long, from: Int, to: Int) = write { library.moveInPlaylist(playlistId, from, to) }
 

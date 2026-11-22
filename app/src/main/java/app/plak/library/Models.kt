@@ -38,6 +38,17 @@ data class PlaylistEntry(
     val addedAt: Long,
 )
 
+/**
+ * A playlist slot that was just taken out, with everything [LibraryRepository.restoreToPlaylist]
+ * needs to put it back: where it was and when the song was added.
+ */
+data class RemovedPlaylistEntry(
+    val playlistId: Long,
+    val position: Int,
+    val addedAt: Long,
+    val song: Song,
+)
+
 data class PlaylistWithSongs(
     val id: Long,
     val name: String,

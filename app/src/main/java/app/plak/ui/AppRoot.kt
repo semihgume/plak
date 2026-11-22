@@ -170,7 +170,21 @@ fun AppRoot(
         }
     }
     LaunchedEffect(library) {
-        library.events.collect { showMessage(it.message(resources)) }
+        library.events.collect { event ->
+            if (event is LibraryEvent.RemovedFromPlaylist) {
+                scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(
+                        message = event.message(resources),
+                        actionLabel = resources.getString(R.string.undo),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) library.undoRemoval(event.removed)
+                }
+            } else {
+                showMessage(event.message(resources))
+            }
+        }
     }
     LaunchedEffect(downloads) {
         downloads.events.collect { showMessage(it.message(resources)) }
@@ -859,6 +873,8 @@ private fun LibraryEvent.message(resources: Resources): String = when (this) {
     is LibraryEvent.AddedToPlaylist -> resources.getString(R.string.added_to_playlist_message, playlistName)
     is LibraryEvent.PlaylistCreated -> resources.getString(R.string.playlist_created_message, name)
     is LibraryEvent.PlaylistDeleted -> resources.getString(R.string.playlist_deleted_message, name)
+    is LibraryEvent.RemovedFromPlaylist ->
+        resources.getString(R.string.removed_from_playlist_message, removed.song.title)
     LibraryEvent.HistoryCleared -> resources.getString(R.string.history_cleared_message)
     LibraryEvent.BackupSaved -> resources.getString(R.string.backup_saved_message)
     is LibraryEvent.Failed -> resources.getString(R.string.library_error_message, detail)

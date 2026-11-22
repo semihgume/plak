@@ -251,6 +251,86 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun `restore puts the entry back at its position with its added time`() = runBlocking<Unit> {
+        val id = repo.createPlaylist("p")
+        repo.addToPlaylist(id, listOf(song("a")))
+        clock.now += 500
+        repo.addToPlaylist(id, listOf(song("b"), song("c"), song("d")))
+        val before = repo.getPlaylist(id)!!.entries
+        val removed = repo.takeFromPlaylist(before[1].entryId)!!
+        assertEquals(listOf("a", "c", "d"), ids(id))
+        assertEquals(1, removed.position)
+        assertEquals(before[1].addedAt, removed.addedAt)
+        assertEquals(song("b"), removed.song)
+
+        assertTrue(repo.restoreToPlaylist(removed))
+        val after = repo.getPlaylist(id)!!.entries
+        assertEquals(listOf("a", "b", "c", "d"), after.map { it.song.videoId })
+        assertEquals(before.map { it.addedAt }, after.map { it.addedAt })
+        assertDense(id)
+    }
+
+    @Test
+    fun `restore of the first and the last entry`() = runBlocking<Unit> {
+        val id = repo.createPlaylist("p")
+        repo.addToPlaylist(id, listOf(song("a"), song("b"), song("c")))
+        val first = repo.takeFromPlaylist(repo.getPlaylist(id)!!.entries[0].entryId)!!
+        assertTrue(repo.restoreToPlaylist(first))
+        val last = repo.takeFromPlaylist(repo.getPlaylist(id)!!.entries[2].entryId)!!
+        assertTrue(repo.restoreToPlaylist(last))
+        assertEquals(listOf("a", "b", "c"), ids(id))
+        assertDense(id)
+    }
+
+    @Test
+    fun `restore into a playlist that changed meanwhile clamps and keeps it dense`() = runBlocking<Unit> {
+        val id = repo.createPlaylist("p")
+        repo.addToPlaylist(id, listOf(song("a"), song("b"), song("c"), song("d")))
+        val removed = repo.takeFromPlaylist(repo.getPlaylist(id)!!.entries[3].entryId)!!
+        repo.removeFromPlaylist(repo.getPlaylist(id)!!.entries[0].entryId)
+        repo.removeFromPlaylist(repo.getPlaylist(id)!!.entries[0].entryId)
+        assertEquals(listOf("c"), ids(id))
+        assertTrue(repo.restoreToPlaylist(removed))
+        assertEquals(listOf("c", "d"), ids(id))
+        assertDense(id)
+
+        // An insert in the middle of a longer playlist shifts the rest down.
+        repo.addToPlaylist(id, listOf(song("e"), song("f")))
+        val second = repo.takeFromPlaylist(repo.getPlaylist(id)!!.entries[1].entryId)!!
+        repo.addToPlaylist(id, listOf(song("g")))
+        assertTrue(repo.restoreToPlaylist(second))
+        assertEquals(listOf("c", "d", "e", "f", "g"), ids(id))
+        assertDense(id)
+    }
+
+    @Test
+    fun `restore into a deleted playlist does nothing`() = runBlocking<Unit> {
+        val id = repo.createPlaylist("p")
+        repo.addToPlaylist(id, listOf(song("a"), song("b")))
+        val removed = repo.takeFromPlaylist(repo.getPlaylist(id)!!.entries[0].entryId)!!
+        repo.deletePlaylist(id)
+        assertFalse(repo.restoreToPlaylist(removed))
+        assertNull(repo.getPlaylist(id))
+        assertTrue(dao.allEntries().isEmpty())
+    }
+
+    @Test
+    fun `taking a missing entry returns null`() = runBlocking<Unit> {
+        assertNull(repo.takeFromPlaylist(12345))
+    }
+
+    @Test
+    fun `restore brings the song row back when it was pruned`() = runBlocking<Unit> {
+        val id = repo.createPlaylist("p")
+        repo.addToPlaylist(id, listOf(song("a")))
+        val removed = repo.takeFromPlaylist(repo.getPlaylist(id)!!.entries[0].entryId)!!
+        repo.deleteUnreferencedSongs()
+        assertNull(dao.song("a"))
+        assertTrue(repo.restoreToPlaylist(removed))
+        assertEquals(listOf(song("a")), repo.getPlaylist(id)!!.songs)
+    }
+
+    @Test
     fun `move down, up, to the ends and onto itself`() = runBlocking<Unit> {
         val id = repo.createPlaylist("p")
         repo.addToPlaylist(id, listOf("a", "b", "c", "d", "e").map(::song))

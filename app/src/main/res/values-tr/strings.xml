@@ -396,6 +396,9 @@
         <item quantity="one">%d takip edilen sanatçı eklendi</item>
         <item quantity="other">%d takip edilen sanatçı eklendi</item>
     </plurals>
+    <!-- Çalma listesinden çıkarmayı geri alma -->
+    <string name="removed_from_playlist_message">Çalma listesinden çıkarıldı: %1$s</string>
+    <string name="undo">Geri al</string>
     <!-- Kütüphane listelerinde sıralama ve arama -->
     <string name="sort_button_description">Sıralama: %1$s</string>
     <string name="sort_key_direction">%1$s, %2$s</string>

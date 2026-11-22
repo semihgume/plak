@@ -398,6 +398,9 @@
         <item quantity="one">%d followed artist added</item>
         <item quantity="other">%d followed artists added</item>
     </plurals>
+    <!-- Undo for removing a song from a playlist -->
+    <string name="removed_from_playlist_message">Removed from playlist: %1$s</string>
+    <string name="undo">Undo</string>
     <!-- Sorting and searching inside a library list -->
     <string name="sort_button_description">Order: %1$s</string>
     <string name="sort_key_direction">%1$s, %2$s</string>

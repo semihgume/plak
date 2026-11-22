@@ -142,11 +142,43 @@ class LibraryRepository internal constructor(
      * Removes one entry (see [PlaylistEntry.entryId]) and closes the gap. Returns false if the
      * entry did not exist.
      */
-    suspend fun removeFromPlaylist(entryId: Long): Boolean = database.withTransaction {
-        val entry = dao.entry(entryId) ?: return@withTransaction false
+    suspend fun removeFromPlaylist(entryId: Long): Boolean = takeFromPlaylist(entryId) != null
+
+    /**
+     * Like [removeFromPlaylist], but returns what was removed so [restoreToPlaylist] can undo it,
+     * or null if the entry did not exist.
+     */
+    suspend fun takeFromPlaylist(entryId: Long): RemovedPlaylistEntry? = database.withTransaction {
+        val entry = dao.entry(entryId) ?: return@withTransaction null
+        val song = dao.song(entry.videoId) ?: return@withTransaction null
         dao.deleteEntry(entryId)
         dao.shiftPositions(entry.playlistId, from = entry.position + 1, to = Int.MAX_VALUE, delta = -1)
         dao.touchPlaylist(entry.playlistId, clock())
+        RemovedPlaylistEntry(entry.playlistId, entry.position, entry.addedAt, song.toSong())
+    }
+
+    /**
+     * Puts a removed entry back at its old position (or at the end if the playlist has become
+     * shorter), with its original added time. Returns false, writing nothing, if the playlist
+     * no longer exists.
+     */
+    suspend fun restoreToPlaylist(removed: RemovedPlaylistEntry): Boolean = database.withTransaction {
+        if (dao.playlistRow(removed.playlistId) == null) return@withTransaction false
+        val now = clock()
+        dao.putSong(removed.song.toEntity(now), onlyIfNewer = true)
+        val position = removed.position.coerceIn(0, dao.entryCount(removed.playlistId))
+        dao.shiftPositions(removed.playlistId, from = position, to = Int.MAX_VALUE, delta = 1)
+        dao.insertEntries(
+            listOf(
+                PlaylistSongEntity(
+                    playlistId = removed.playlistId,
+                    videoId = removed.song.videoId,
+                    position = position,
+                    addedAt = removed.addedAt,
+                ),
+            ),
+        )
+        dao.touchPlaylist(removed.playlistId, now)
         true
     }
 
