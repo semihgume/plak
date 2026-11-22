@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,7 +96,7 @@ fun PlayerScreen(
     /** Opens the current song's album page; null when the song has no album id. */
     onGoToAlbum: (() -> Unit)? = null,
     sleepTimer: SleepTimerState = SleepTimerState.Off,
-    /** The sleep timer and speed row is shown only when both are given. */
+    /** The sleep timer and the speed are offered (in the overflow menu) only when both are given. */
     sleepTimerActions: SleepTimerActions? = null,
     onSetSpeed: ((Float) -> Unit)? = null,
     /** Replaces the queue with the current song, playing on, and its radio; null when there is no song. */
@@ -116,6 +117,16 @@ fun PlayerScreen(
         },
     )
 
+    var sleepTimerDialog by rememberSaveable { mutableStateOf(false) }
+    var speedDialog by rememberSaveable { mutableStateOf(false) }
+    val extras = sleepTimerActions != null && onSetSpeed != null
+    if (sleepTimerDialog && sleepTimerActions != null) {
+        SleepTimerDialog(sleepTimer, sleepTimerActions, onDismiss = { sleepTimerDialog = false })
+    }
+    if (speedDialog && onSetSpeed != null) {
+        SpeedDialog(state.speed, onSetSpeed, onDismiss = { speedDialog = false })
+    }
+
     Surface(modifier.fillMaxSize().graphicsLayer { translationY = pullDown }) {
         BoxWithConstraints(
             Modifier
@@ -127,7 +138,15 @@ fun PlayerScreen(
             val header = @Composable {
                 Header(
                     state.current?.videoId, onCollapse, onDownload, onAddToPlaylist, onOpenQueue,
-                    SongMenuActions(onStartRadio, onShare, onGoToArtist, onGoToAlbum),
+                    SongMenuActions(
+                        onStartRadio, onShare, onGoToArtist, onGoToAlbum,
+                        // A timer that is set can be looked at and turned off even with nothing loaded.
+                        sleepTimer = { sleepTimerDialog = true }.takeIf {
+                            extras && (state.hasMedia || sleepTimer != SleepTimerState.Off)
+                        },
+                        speed = { speedDialog = true }.takeIf { extras && state.hasMedia },
+                        speedValue = state.speed,
+                    ),
                 )
             }
             val details = @Composable {
@@ -135,9 +154,12 @@ fun PlayerScreen(
                     state, liked, onToggleLike, onTogglePlayPause, onSkipPrevious, onSkipNext, onSeek, onShuffleUpcoming,
                     onCycleRepeat,
                 )
-                if (sleepTimerActions != null && onSetSpeed != null) {
-                    Spacer(Modifier.height(8.dp))
-                    PlayerExtrasRow(state.hasMedia, sleepTimer, sleepTimerActions, state.speed, onSetSpeed)
+                if (extras) {
+                    PlayerActiveExtras(
+                        sleepTimer, state.speed,
+                        onOpenSleepTimer = { sleepTimerDialog = true },
+                        onOpenSpeed = { speedDialog = true },
+                    )
                 }
             }
             if (maxWidth > maxHeight) {
@@ -204,11 +226,21 @@ private class SongMenuActions(
     val share: (() -> Unit)?,
     val goToArtist: (() -> Unit)?,
     val goToAlbum: (() -> Unit)?,
+    /** Opens the sleep timer's dialog. */
+    val sleepTimer: (() -> Unit)?,
+    /** Opens the playback speed's dialog; [speedValue] is shown next to the entry. */
+    val speed: (() -> Unit)?,
+    val speedValue: Float,
 ) {
-    val any: Boolean get() = startRadio != null || share != null || goToArtist != null || goToAlbum != null
+    val any: Boolean
+        get() = startRadio != null || share != null || goToArtist != null || goToAlbum != null ||
+            sleepTimer != null || speed != null
 }
 
-/** "Start radio", "Go to artist", "Go to album" and "Share" for the current song, behind an overflow button. */
+/**
+ * "Start radio", "Go to artist", "Go to album" and "Share" for the current song, then the sleep
+ * timer and the playback speed, behind an overflow button.
+ */
 @Composable
 private fun SongMoreMenu(menu: SongMenuActions) {
     var expanded by remember { mutableStateOf(false) }
@@ -230,6 +262,31 @@ private fun SongMoreMenu(menu: SongMenuActions) {
                     onClick = {
                         expanded = false
                         action()
+                    },
+                )
+            }
+            menu.sleepTimer?.let { open ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.sleep_timer)) },
+                    onClick = {
+                        expanded = false
+                        open()
+                    },
+                )
+            }
+            menu.speed?.let { open ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.playback_speed)) },
+                    trailingIcon = {
+                        Text(
+                            playbackSpeedLabel(menu.speedValue),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        open()
                     },
                 )
             }

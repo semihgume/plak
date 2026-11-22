@@ -2,19 +2,17 @@ package app.plak.ui
 
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,13 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -46,7 +41,7 @@ import app.plak.playback.SleepTimerState
 import java.text.DecimalFormatSymbols
 import kotlinx.coroutines.delay
 
-/** What the player's sleep timer button does; see [app.plak.playback.PlayerConnection]. */
+/** What the player's sleep timer dialog does; see [app.plak.playback.PlayerConnection]. */
 class SleepTimerActions(
     val start: (minutes: Int) -> Unit,
     val startAtEndOfSong: () -> Unit,
@@ -54,51 +49,73 @@ class SleepTimerActions(
 )
 
 /**
- * The row under the player's controls: the sleep timer (its time left while set) and the playback
- * speed (highlighted while not normal).
+ * Under the player's controls, and only while there is something to say: the sleep timer's time
+ * left while it is set, and the playback speed while it is not normal. Each opens its dialog.
+ * Both are set from the player's overflow menu; with neither active this takes no space.
  */
 @Composable
-fun PlayerExtrasRow(
-    enabled: Boolean,
+fun PlayerActiveExtras(
     sleepTimer: SleepTimerState,
-    sleepTimerActions: SleepTimerActions,
     speed: Float,
-    onSetSpeed: (Float) -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onOpenSpeed: () -> Unit,
 ) {
+    val timerActive = sleepTimer != SleepTimerState.Off
+    val speedActive = !PlaybackSpeed.isNormal(speed)
+    if (!timerActive && !speedActive) return
+    Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        SleepTimerButton(enabled, sleepTimer, sleepTimerActions)
+        if (timerActive) SleepTimerChip(sleepTimer, onOpenSleepTimer)
         Spacer(Modifier.weight(1f))
-        SpeedButton(enabled, speed, onSetSpeed)
+        if (speedActive) SpeedChip(speed, onOpenSpeed)
     }
 }
 
 @Composable
-private fun SleepTimerButton(enabled: Boolean, state: SleepTimerState, actions: SleepTimerActions) {
-    var dialog by rememberSaveable { mutableStateOf(false) }
+private fun SleepTimerChip(state: SleepTimerState, onClick: () -> Unit) {
     val now = rememberTickingNow((state as? SleepTimerState.Until)?.deadlineMs)
-    val active = state != SleepTimerState.Off
     val label = when (state) {
-        SleepTimerState.Off -> stringResource(R.string.sleep_timer)
+        SleepTimerState.Off -> return
         // Rounded up, so it never shows 0:00 while still running.
         is SleepTimerState.Until -> formatPlaybackTime(state.remainingMs(now) + 999)
         SleepTimerState.EndOfSong -> stringResource(R.string.sleep_timer_end_of_song_short)
     }
-    val description = stringResource(R.string.sleep_timer)
-    TextButton(
-        onClick = { dialog = true },
-        enabled = enabled || active,
-        modifier = Modifier.semantics { if (active) stateDescription = label },
-    ) {
-        val tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        Icon(painterResource(R.drawable.ic_bedtime), contentDescription = if (active) description else null, tint = tint)
+    val tint = MaterialTheme.colorScheme.primary
+    TextButton(onClick = onClick, modifier = Modifier.semantics { stateDescription = label }) {
+        Icon(painterResource(R.drawable.ic_bedtime), contentDescription = stringResource(R.string.sleep_timer), tint = tint)
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = tint, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+    }
+}
+
+@Composable
+private fun SpeedChip(speed: Float, onClick: () -> Unit) {
+    val separator = remember { DecimalFormatSymbols.getInstance().decimalSeparator }
+    val tint = MaterialTheme.colorScheme.primary
+    TextButton(onClick = onClick) {
+        Icon(painterResource(R.drawable.ic_speed), contentDescription = stringResource(R.string.playback_speed), tint = tint)
         Spacer(Modifier.width(8.dp))
         Text(
-            label,
+            PlaybackSpeed.label(speed, separator),
             color = tint,
-            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelLarge,
         )
     }
-    if (dialog) SleepTimerDialog(state, now, actions, onDismiss = { dialog = false })
+}
+
+/** The current speed as the player's menu shows it next to "Playback speed", e.g. "1.5×". */
+@Composable
+fun playbackSpeedLabel(speed: Float): String {
+    val separator = remember { DecimalFormatSymbols.getInstance().decimalSeparator }
+    return PlaybackSpeed.label(speed, separator)
+}
+
+/** The sleep timer's choices; while a timer is set, also what is left of it and "Turn off timer". */
+@Composable
+fun SleepTimerDialog(state: SleepTimerState, actions: SleepTimerActions, onDismiss: () -> Unit) {
+    val now = rememberTickingNow((state as? SleepTimerState.Until)?.deadlineMs)
+    SleepTimerDialog(state, now, actions, onDismiss)
 }
 
 @Composable
@@ -163,42 +180,40 @@ private fun ChoiceRow(text: String, onClick: () -> Unit) {
     )
 }
 
+/** The playback speed choices, the current one checked. */
 @Composable
-private fun SpeedButton(enabled: Boolean, speed: Float, onSetSpeed: (Float) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
+fun SpeedDialog(speed: Float, onSetSpeed: (Float) -> Unit, onDismiss: () -> Unit) {
     val separator = remember { DecimalFormatSymbols.getInstance().decimalSeparator }
-    val normal = PlaybackSpeed.isNormal(speed)
-    val title = stringResource(R.string.playback_speed)
-    Box {
-        TextButton(onClick = { expanded = true }, enabled = enabled) {
-            val tint = if (normal) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
-            Icon(painterResource(R.drawable.ic_speed), contentDescription = title, tint = if (enabled) tint else Color.Unspecified)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                PlaybackSpeed.label(speed, separator),
-                color = if (enabled) tint else Color.Unspecified,
-                fontWeight = if (normal) null else FontWeight.Bold,
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            for (choice in PlaybackSpeed.CHOICES) {
-                val selected = PlaybackSpeed.matches(speed, choice)
-                DropdownMenuItem(
-                    text = { Text(PlaybackSpeed.label(choice, separator)) },
-                    onClick = {
-                        expanded = false
-                        onSetSpeed(choice)
-                    },
-                    leadingIcon = {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.playback_speed)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (choice in PlaybackSpeed.CHOICES) {
+                    val selected = PlaybackSpeed.matches(speed, choice)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.RadioButton) {
+                                onSetSpeed(choice)
+                                onDismiss()
+                            }
+                            .semantics { this.selected = selected }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         if (selected) Icon(painterResource(R.drawable.ic_check), contentDescription = null)
                         else Spacer(Modifier.size(24.dp))
-                    },
-                    modifier = Modifier.semantics { this.selected = selected },
-                )
+                        Spacer(Modifier.width(16.dp))
+                        Text(PlaybackSpeed.label(choice, separator), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
             }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        },
+    )
 }
 
 /**
