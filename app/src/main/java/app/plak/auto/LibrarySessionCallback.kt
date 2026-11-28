@@ -25,16 +25,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
 import java.util.concurrent.Executor
 
 /**
  * The media library session's callback: who may connect ([ControllerPolicy]), the browse tree
  * ([BrowseTree]), search (songs from [SongSearch], then albums, artists and playlists from
- * [CatalogSearch]), what a play request means ([PlayRequestResolver]), the like button and
- * playback resumption. Everything slow runs in [scope] off the main thread; every callback
- * returns a future that completes, with an error result rather than an exception where Media3
- * allows one.
+ * [CatalogSearch], once the typing pauses: [TypedSearch]), what a play request means
+ * ([PlayRequestResolver]), the like button and playback resumption. Everything slow runs in
+ * [scope] off the main thread; every callback returns a future that completes, with an error
+ * result rather than an exception where Media3 allows one.
  */
 @UnstableApi
 class LibrarySessionCallback(
@@ -64,6 +63,11 @@ class LibrarySessionCallback(
 
     /** Root children the connected car can show; from its root hints. */
     private var rootChildrenLimit = BrowseTree.ROOT_CHILDREN
+
+    /** One pause per controller: one car's typing does not hold back another's search. */
+    private val typedSearch = TypedSearch<MediaSession.ControllerInfo>(scope, search::start, catalogSearch::start) { note ->
+        AppLog.d(TAG, note)
+    }
 
     // --- connection ---
 
@@ -142,20 +146,11 @@ class LibrarySessionCallback(
         query: String,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<Void>> {
-        val songs = search.start(query)
-        // Started together with the songs; never fails, and waits for no kind longer than its timeout.
-        val more = catalogSearch.start(query)
-        scope.launch {
-            // A failed search is announced too (with no items): the car then asks for the
-            // results and gets the error from onGetSearchResult instead of waiting forever.
-            val count = try {
-                songs.await().size + more.await().size
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                0
-            }
+        // Searched once the typing pauses; a failed search is announced too (with no items), so
+        // the car asks for the results and gets the error from onGetSearchResult.
+        typedSearch.submit(browser, query) { count ->
             try {
+                // The query exactly as received: Media3 answers the car's pending searches by it.
                 session.notifySearchResultChanged(browser, query, count, params)
             } catch (e: Exception) {
                 AppLog.e(TAG, "could not announce search results", e)
