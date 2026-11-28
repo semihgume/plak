@@ -10,12 +10,16 @@ import java.util.Base64
  * served by [ArtworkProvider], which downloads and caches them.
  *
  * Only HTTPS URLs on YouTube's image hosts are accepted, so the provider (which must be
- * exported for the car to read it) cannot be used to fetch arbitrary addresses.
+ * exported for the car to read it) cannot be used to fetch arbitrary addresses. The music site
+ * itself is accepted for its image path only: generated mix covers come from
+ * `music.youtube.com/image/mixart` (seen on the home page, 2026-11-28).
  */
 object ArtworkUris {
     const val PATH = "img"
 
     private val HOSTS = listOf("ytimg.com", "googleusercontent.com", "ggpht.com")
+    private const val MUSIC_HOST = "music.youtube.com"
+    private const val MUSIC_IMAGE_PATH = "/image/"
 
     /** The content URI serving [url], or null if [url] is null or not an allowed image URL. */
     fun contentUri(authority: String, url: String?): String? {
@@ -44,6 +48,7 @@ object ArtworkUris {
         if (!parsed.isHttps || parsed.port != 443) return false
         if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return false
         val host = parsed.host
+        if (host == MUSIC_HOST) return parsed.encodedPath.startsWith(MUSIC_IMAGE_PATH)
         return HOSTS.any { host == it || host.endsWith(".$it") }
     }
 }

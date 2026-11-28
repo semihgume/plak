@@ -113,6 +113,14 @@ class CatalogFoldersTest {
     }
 
     @Test
+    fun aShelfCoverSkipsItemsWhoseThumbnailTheCarCannotShow() {
+        val foreign = playlistItem(1).copy(thumbnailUrl = "https://example.com/mix.jpg")
+        assertEquals(albumItem(2).thumbnailUrl, CatalogContent.of(Shelf("S", listOf(foreign, albumItem(2)))).thumbnailUrl)
+        assertEquals(null, CatalogContent.of(Shelf("S", listOf(foreign))).thumbnailUrl)
+        assertEquals(testSong(1).thumbnailUrl, CatalogContent.of(Shelf("S", listOf(testSong(1), albumItem(2)))).thumbnailUrl)
+    }
+
+    @Test
     fun aShelfPastTheEndIsEmpty() {
         assertEquals(CatalogContent.EMPTY, content(BrowseId.HomeShelf(2)))
         assertEquals(emptyList<Any>(), runBlocking { folders.songsOf(BrowseId.HomeShelf(5)) })

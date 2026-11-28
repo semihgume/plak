@@ -26,6 +26,8 @@ class ArtworkTest {
             "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg?sqp=-oaymwE&rs=AOn4",
             "https://lh3.googleusercontent.com/abc=w320-h320-l90-rj",
             "https://yt3.ggpht.com/xyz=s320",
+            // A generated mix cover from the home page.
+            "https://music.youtube.com/image/mixart?r=AbC-123_x",
         )) {
             val uri = ArtworkUris.contentUri(auth, url)!!
             assertTrue(uri.startsWith("content://$auth/img/"))
@@ -43,6 +45,10 @@ class ArtworkTest {
             "https://evil.net#.ytimg.com", "https://evil.net#@i.ytimg.com/a.jpg",
             "https://evil.net\\.ytimg.com/a.jpg", "https://evil.net?.ytimg.com", "https://evil.net/.ytimg.com",
             "https://i.ytimg.com@evil.net/a.jpg", "not a url",
+            // The music site serves only its image path, and only on its own host.
+            "https://music.youtube.com/watch?v=dQw4w9WgXcQ", "https://music.youtube.com/youtubei/v1/browse",
+            "https://music.youtube.com/images/x", "https://evil.music.youtube.com/image/mixart",
+            "http://music.youtube.com/image/mixart", "https://music.youtube.com.evil.net/image/mixart",
         )) {
             assertFalse(url, ArtworkUris.isAllowed(url))
             assertNull(url, ArtworkUris.contentUri(auth, url))

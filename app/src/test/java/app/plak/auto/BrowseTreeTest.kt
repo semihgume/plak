@@ -273,6 +273,26 @@ class BrowseTreeTest {
     }
 
     @Test
+    fun aShelfTakesTheFirstCoverTheCarCanShow() {
+        val mixCover = playlistItem(1).copy(thumbnailUrl = "https://example.com/mix.jpg")
+        catalog.home = {
+            listOf(
+                Shelf("New releases", listOf(mixCover, albumItem(2))),
+                Shelf("Only mixes", listOf(mixCover)),
+                Shelf("Normal", listOf(albumItem(3), albumItem(4))),
+            )
+        }
+        val shelves = children(BrowseId.Explore)!!
+        fun source(i: Int) = ArtworkUris.sourceUrl(shelves[i].mediaMetadata.artworkUri!!.pathSegments)
+        assertEquals("https://i.ytimg.com/vi/a2/hq.jpg", source(0))
+        // No usable cover at all: no artwork, as before.
+        assertEquals(null, shelves[1].mediaMetadata.artworkUri)
+        assertEquals("https://i.ytimg.com/vi/a3/hq.jpg", source(2))
+        // Opening the shelf by id gives the same cover.
+        assertEquals(shelves[0].mediaMetadata.artworkUri, item(BrowseId.HomeShelf(0))!!.mediaMetadata.artworkUri)
+    }
+
+    @Test
     fun exploreListsTheHomeShelvesAsFolders() {
         catalog.home = ::homePage
         val shelves = children(BrowseId.Explore)!!

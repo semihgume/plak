@@ -33,7 +33,15 @@ data class CatalogContent(
     companion object {
         val EMPTY = CatalogContent("", null, null, emptyList())
 
-        fun of(shelf: Shelf) = CatalogContent(shelf.title, null, shelf.items.firstNotNullOfOrNull { thumbnailOf(it) }, shelf.items.map { Entry(it) })
+        fun of(shelf: Shelf) = CatalogContent(shelf.title, null, coverOf(shelf), shelf.items.map { Entry(it) })
+
+        /**
+         * The thumbnail of the first item of [shelf] the car can show. An item whose picture is on
+         * a host the artwork provider refuses would leave the shelf without one; the next item's
+         * cover is taken instead.
+         */
+        fun coverOf(shelf: Shelf): String? =
+            shelf.items.firstNotNullOfOrNull { item -> thumbnailOf(item)?.takeIf { ArtworkUris.isAllowed(it) } }
 
         fun thumbnailOf(item: CatalogItem): String? = when (item) {
             is Song -> item.thumbnailUrl

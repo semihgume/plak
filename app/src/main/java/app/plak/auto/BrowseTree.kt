@@ -214,7 +214,7 @@ class BrowseTree(
 
     /** A shelf of the home page: a folder row in the Explore tab. */
     private fun shelfItem(id: BrowseId.HomeShelf, shelf: Shelf): MediaItem =
-        shelfItem(id, shelf.title, shelf.items.firstNotNullOfOrNull { CatalogContent.thumbnailOf(it) })
+        shelfItem(id, shelf.title, CatalogContent.coverOf(shelf))
 
     private fun shelfItem(id: BrowseId.HomeShelf, title: String, thumbnail: String?): MediaItem =
         folder(id, title, cover(thumbnail), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, tileStyle())
