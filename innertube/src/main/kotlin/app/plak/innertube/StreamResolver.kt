@@ -94,10 +94,10 @@ class StreamResolver(
             if (profile.clientName in exclude) continue
             val started = System.nanoTime()
             try {
-                val (stream, answers) = tryProfile(videoId, profile, quality)
-                synchronized(lock) { answers.forEach { cache[CacheKey(videoId, it)] = stream } }
-                events.log(LogLevel.INFO, TAG, describeSuccess(profile, stream, quality, elapsedMs(started)))
-                return stream
+                val answer = tryProfile(videoId, profile, quality)
+                synchronized(lock) { answer.qualities.forEach { cache[CacheKey(videoId, it)] = answer.stream } }
+                events.log(LogLevel.INFO, TAG, describeSuccess(profile, answer, quality, elapsedMs(started)))
+                return answer.stream
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -118,13 +118,25 @@ class StreamResolver(
         throw error
     }
 
-    /** The stream for [quality], and every quality whose pick from this response is the same format. */
+    /**
+     * What one profile answered: the stream, every quality whose pick from the response is that
+     * same format, and how long the two steps took (for the event log).
+     */
+    private class ProfileAnswer(
+        val stream: AudioStream,
+        val qualities: List<AudioQuality>,
+        val playerMs: Long,
+        val checkMs: Long,
+    )
+
     private suspend fun tryProfile(
         videoId: String,
         profile: ClientProfile,
         quality: AudioQuality,
-    ): Pair<AudioStream, List<AudioQuality>> {
+    ): ProfileAnswer {
+        val playerStarted = System.nanoTime()
         val response = playerApi.player(videoId, profile)
+        val playerMs = elapsedMs(playerStarted)
         val status = response.playabilityStatus?.status
         if (status != "OK") {
             throw UnplayableException(status ?: "MISSING", response.playabilityStatus?.reason)
@@ -135,7 +147,9 @@ class StreamResolver(
         val format = selectFormat(formats, quality)
             ?: throw ProfileFailure(describeMissingFormat(formats))
         val url = format.url!!
+        val checkStarted = System.nanoTime()
         verifier.verify(url, profile.userAgent)
+        val checkMs = elapsedMs(checkStarted)
         val expiresInMs = (streamingData.expiresInSeconds?.toLongOrNull() ?: DEFAULT_EXPIRY_SECONDS) * 1000
         val stream = AudioStream(
             videoId = videoId,
@@ -151,13 +165,17 @@ class StreamResolver(
             maxRangeBytes = profile.maxRangeBytes,
             loudnessDb = format.loudnessDb ?: response.playerConfig?.audioConfig?.relativeLoudnessDb(),
         )
-        return stream to AudioQuality.entries.filter { it == quality || selectFormat(formats, it) === format }
+        val qualities = AudioQuality.entries.filter { it == quality || selectFormat(formats, it) === format }
+        return ProfileAnswer(stream, qualities, playerMs, checkMs)
     }
 
-    private fun describeSuccess(profile: ClientProfile, stream: AudioStream, quality: AudioQuality, ms: Long): String =
-        "${stream.videoId}: ${profile.clientName} ${profile.clientVersion} OK, itag ${stream.itag} " +
+    private fun describeSuccess(profile: ClientProfile, answer: ProfileAnswer, quality: AudioQuality, ms: Long): String {
+        val stream = answer.stream
+        return "${stream.videoId}: ${profile.clientName} ${profile.clientVersion} OK, itag ${stream.itag} " +
             "${stream.mimeType}, ${stream.bitrate / 1000} kbps, ${stream.contentLength} bytes, " +
-            "${quality.label} quality, verified, host ${Redaction.host(stream.url)}, $ms ms"
+            "${quality.label} quality, verified, host ${Redaction.host(stream.url)}, $ms ms " +
+            "(player request ${answer.playerMs} ms, check ${answer.checkMs} ms)"
+    }
 
     private fun describeFailure(videoId: String, profile: ClientProfile, e: Exception, ms: Long): String {
         val what = when (e) {

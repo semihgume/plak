@@ -25,6 +25,16 @@ class PlaybackEventLogger : Player.Listener {
         AppLog.d(TAG, if (isPlaying) "playing" else "not playing")
     }
 
+    // Says why the music stops while it is meant to play (a call, a navigation prompt); comes
+    // just before the matching "not playing" / "playing".
+    override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+        AppLog.d(
+            TAG,
+            if (playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE) "no longer suppressed"
+            else "suppressed (${suppressionReason(playbackSuppressionReason)})",
+        )
+    }
+
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         AppLog.i(TAG, "media item ${mediaItem?.mediaId ?: "none"} (${transitionReason(reason)})")
     }
@@ -49,6 +59,13 @@ class PlaybackEventLogger : Player.Listener {
             Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> "auto"
             Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> "seek"
             Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED -> "playlist changed"
+            else -> "reason $reason"
+        }
+
+        fun suppressionReason(reason: Int) = when (reason) {
+            Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS -> "transient audio focus loss"
+            Player.PLAYBACK_SUPPRESSION_REASON_UNSUITABLE_AUDIO_OUTPUT -> "unsuitable audio output"
+            Player.PLAYBACK_SUPPRESSION_REASON_SCRUBBING -> "scrubbing"
             else -> "reason $reason"
         }
 

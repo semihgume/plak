@@ -461,6 +461,8 @@ class StreamResolverTest {
         assertTrue(lines[0], lines[0].endsWith("playability UNPLAYABLE (Sign in)"))
         assertTrue(lines[1], lines[1].startsWith("I resolver vid: ANDROID_VR 1.65.10 OK, itag 251"))
         assertTrue(lines[1], lines[1].contains("host *.googlevideo.com"))
+        // The two steps are timed apart, so a slow one can be told from the other.
+        assertTrue(lines[1], Regex(""" ms \(player request \d+ ms, check \d+ ms\)$""").containsMatchIn(lines[1]))
         assertTrue(lines[2], lines[2].startsWith("D resolver vid: cache hit (ANDROID_VR, itag 251"))
         assertEquals("I resolver vid: invalidated", lines[3])
         assertTrue(lines[1], lines[1].contains("high quality"))

@@ -32,7 +32,8 @@ class QueuePersistence(
     private val debouncedSave = Runnable { saveNow("changed") }
     private val periodicSave = object : Runnable {
         override fun run() {
-            saveNow("periodic")
+            // Only the position moved: not worth a line in the event log every 30 seconds.
+            saveNow("periodic", logged = false)
             handler.postDelayed(this, PERIODIC_SAVE_MS)
         }
     }
@@ -103,8 +104,11 @@ class QueuePersistence(
         return future
     }
 
-    /** Captures the queue now (main thread) and writes it in the background. */
-    fun saveNow(why: String) {
+    /**
+     * Captures the queue now (main thread) and writes it in the background. Unless [logged] is
+     * false the event log gets a line; a failure always does.
+     */
+    fun saveNow(why: String, logged: Boolean = true) {
         if (!restored || released) return
         handler.removeCallbacks(debouncedSave)
         val count = player.mediaItemCount
@@ -124,7 +128,7 @@ class QueuePersistence(
         submit {
             try {
                 store.write(snapshot)
-                AppLog.d(TAG, "saved ${snapshot?.songs?.size ?: 0} songs ($why)")
+                if (logged) AppLog.d(TAG, "saved ${snapshot?.songs?.size ?: 0} songs ($why)")
             } catch (e: Exception) {
                 AppLog.e(TAG, "saving the queue failed", e)
             }
