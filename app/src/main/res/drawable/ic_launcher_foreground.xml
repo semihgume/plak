@@ -1,16 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive icon foreground: a white play triangle inside a ring, within the 66dp safe zone. -->
+<!-- Adaptive icon foreground: a vinyl record ("plak") with grooves and a light label, within the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- The disc. -->
+    <path
+        android:fillColor="#FF1D1B1A"
+        android:pathData="M23,54a31,31 0,1 0,62 0a31,31 0,1 0,-62 0z" />
+    <!-- Grooves. -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4"
-        android:pathData="M54,32a22,22 0,1 0,0.01 0z" />
+        android:strokeColor="#33FFFFFF"
+        android:strokeWidth="1"
+        android:pathData="M27.5,54a26.5,26.5 0,1 0,53 0a26.5,26.5 0,1 0,-53 0zM32,54a22,22 0,1 0,44 0a22,22 0,1 0,-44 0zM36.5,54a17.5,17.5 0,1 0,35 0a17.5,17.5 0,1 0,-35 0z" />
+    <!-- A light reflection across the grooves. -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M47,43L65,54L47,65Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#40FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M36.3,36.3A25,25 0,0 1,54 29" />
+    <!-- The label and the spindle hole. -->
+    <path
+        android:fillColor="@color/ic_launcher_label"
+        android:pathData="M43,54a11,11 0,1 0,22 0a11,11 0,1 0,-22 0z" />
+    <path
+        android:fillColor="#FF1D1B1A"
+        android:pathData="M51.8,54a2.2,2.2 0,1 0,4.4 0a2.2,2.2 0,1 0,-4.4 0z" />
 </vector>
