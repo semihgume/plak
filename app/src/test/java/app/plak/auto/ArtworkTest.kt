@@ -49,6 +49,9 @@ class ArtworkTest {
             "https://music.youtube.com/watch?v=dQw4w9WgXcQ", "https://music.youtube.com/youtubei/v1/browse",
             "https://music.youtube.com/images/x", "https://evil.music.youtube.com/image/mixart",
             "http://music.youtube.com/image/mixart", "https://music.youtube.com.evil.net/image/mixart",
+            // Dot segments are resolved before the path is checked.
+            "https://music.youtube.com/image/../watch", "https://music.youtube.com/image/%2e%2e/watch",
+            "https://music.youtube.com/image/%2E%2E/youtubei/v1/browse",
         )) {
             assertFalse(url, ArtworkUris.isAllowed(url))
             assertNull(url, ArtworkUris.contentUri(auth, url))
