@@ -86,6 +86,7 @@ class AutoSupport(
             albumsGroup = res.getString(R.string.search_tab_albums),
             artistsGroup = res.getString(R.string.search_tab_artists),
             playlistsGroup = res.getString(R.string.search_tab_playlists),
+            shuffle = res.getString(R.string.shuffle),
             songCount = { n -> res.getQuantityString(R.plurals.song_count, n, n) },
         ),
         artworkUri = { url -> ArtworkUris.contentUri(artworkAuthority(context), url)?.toUri() },
@@ -96,6 +97,7 @@ class AutoSupport(
             downloads = resourceUri(context, R.drawable.ic_auto_downloads),
             explore = resourceUri(context, R.drawable.ic_auto_explore),
             emptyPlaylist = resourceUri(context, R.drawable.ic_auto_music_note),
+            shuffle = resourceUri(context, R.drawable.ic_auto_shuffle),
         ),
     )
 

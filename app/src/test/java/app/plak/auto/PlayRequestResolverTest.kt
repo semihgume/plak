@@ -110,6 +110,39 @@ class PlayRequestResolverTest {
     }
 
     @Test
+    fun shuffleRowPlaysTheFolderInRandomOrderFromTheTop() {
+        // The test's "random" order is the reverse.
+        val liked = resolve(PlayRequest(BrowseId.Shuffle(BrowseId.Liked).id)).items()
+        assertEquals(listOf(vid(12), vid(11), vid(10)), liked.videoIds())
+        assertEquals(0, liked.startIndex)
+        assertEquals(0L, liked.startPositionMs)
+        assertEquals("liked songs shuffled (3 songs)", liked.description)
+        // A playlist shuffles its entries as stored, duplicates included.
+        assertEquals(listOf(vid(22), vid(20), vid(21), vid(20)), resolve(PlayRequest(BrowseId.Shuffle(BrowseId.Playlist(7)).id)).items().videoIds())
+        // A catalog folder: the songs it shows.
+        assertEquals(listOf(vid(62), vid(61), vid(60)), resolve(PlayRequest(BrowseId.Shuffle(BrowseId.Album("MPREb_x")).id)).items().videoIds())
+        // Added rather than played: every song, shuffled, never expanded around a start.
+        assertEquals(listOf(vid(71), vid(70)), resolve(PlayRequest(BrowseId.Shuffle(BrowseId.ServicePlaylist("PLx")).id), expand = false).items().videoIds())
+        // Nothing to play, or no network for a catalog folder.
+        library.liked = emptyList()
+        assertEquals(Result.Failed(Reason.NothingHere), resolve(PlayRequest(BrowseId.Shuffle(BrowseId.Liked).id)))
+        assertEquals(Result.Failed(Reason.NothingHere), resolve(PlayRequest(BrowseId.Shuffle(BrowseId.Album("MPREb_empty")).id)))
+        assertEquals(Result.Failed(Reason.Network), resolve(PlayRequest(BrowseId.Shuffle(BrowseId.Album("MPREb_gone")).id)))
+        assertTrue(searches.isEmpty())
+    }
+
+    @Test
+    fun aShuffleRowAmongSeveralItemsBecomesItsShuffledSongs() {
+        val r = resolve(
+            PlayRequest(BrowseId.FolderSong(BrowseId.Downloads, 0, vid(40)).id),
+            PlayRequest(BrowseId.Shuffle(BrowseId.Downloads).id),
+            startIndex = 1,
+        ).items()
+        assertEquals(listOf(vid(40), vid(42), vid(41), vid(40)), r.videoIds())
+        assertEquals(1, r.startIndex)
+    }
+
+    @Test
     fun addingASongFromAFolderAddsOnlyThatSong() {
         val r = resolve(PlayRequest(BrowseId.FolderSong(BrowseId.Liked, 2, vid(12)).id), expand = false).items()
         assertEquals(listOf(vid(12)), r.videoIds())

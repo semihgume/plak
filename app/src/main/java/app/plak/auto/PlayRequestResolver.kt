@@ -25,6 +25,7 @@ data class PlayRequest(
  *   them (the order chosen on the phone; the service's order in a catalog folder), starting at
  *   that song.
  * - A single folder (a playlist, an album, recently played) plays its songs from the start.
+ * - A folder's "Shuffle" row plays the folder's songs in random order.
  * - A search result plays that one song (autoplay continues with similar ones).
  * - A voice request with a query plays the best search result; without a query it resumes the
  *   saved queue, else plays the liked songs shuffled, else the recently played ones.
@@ -113,6 +114,11 @@ class PlayRequestResolver(
                 if (songs.isEmpty()) Result.Failed(Reason.NothingHere)
                 else songs(songs, 0, "${folderName(id)} (${songs.size} songs)")
             }
+            is BrowseId.Shuffle -> {
+                val songs = songsOf(id.folder)
+                if (songs.isEmpty()) Result.Failed(Reason.NothingHere)
+                else songs(shuffle(songs), 0, "${folderName(id.folder)} shuffled (${songs.size} songs)")
+            }
             is BrowseId.SearchSong -> songs(listOf(id.song), 0, "search result")
             BrowseId.Root, BrowseId.Playlists, BrowseId.Explore, null -> Result.Failed(Reason.NothingHere)
         }
@@ -140,6 +146,7 @@ class PlayRequestResolver(
         return when (val id = BrowseId.parse(request.mediaId)) {
             is BrowseId.FolderSong -> listOfNotNull(findInFolder(id)?.let { (songs, i) -> Entry.FromSong(songs[i]) })
             is BrowseId.SongContainer -> songsOf(id).map { Entry.FromSong(it) }
+            is BrowseId.Shuffle -> shuffle(songsOf(id.folder)).map { Entry.FromSong(it) }
             is BrowseId.SearchSong -> listOf(Entry.FromSong(id.song))
             else -> emptyList()
         }

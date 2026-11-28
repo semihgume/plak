@@ -22,6 +22,8 @@ import java.util.Base64
  *   `plak:album/MPREb_x/3/dQw4w9WgXcQ`. Playing it plays the folder's songs from there; the video
  *   id finds the song again if the folder or its order changed in the meantime. In a folder that
  *   mixes kinds (a shelf, an artist) the index counts the songs only.
+ * - `<folder>/shuffle`: the "Shuffle" row at the top of a song list, for example
+ *   `plak:playlist/7/shuffle`. Playing it plays the folder's songs in random order.
  * - `plak:song/<videoId>/<payload>`: a search result. The payload carries the song's metadata
  *   (URL-safe Base64 of JSON), so it plays with title and artwork even after the process died.
  */
@@ -90,6 +92,11 @@ sealed interface BrowseId {
         override val id = "${folder.id}/$index/$videoId"
     }
 
+    /** The "Shuffle" row of [folder]: plays its songs in random order. */
+    data class Shuffle(val folder: SongContainer) : BrowseId {
+        override val id = "${folder.id}/$SHUFFLE"
+    }
+
     data class SearchSong(val song: Song) : BrowseId {
         override val id: String
             get() = "${PREFIX}song/${song.videoId}/${encodeSong(song)}"
@@ -97,6 +104,7 @@ sealed interface BrowseId {
 
     companion object {
         const val PREFIX = "plak:"
+        private const val SHUFFLE = "shuffle"
 
         private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
         private val json = Json {
@@ -148,6 +156,7 @@ sealed interface BrowseId {
 
         private fun folderOrSong(folder: SongContainer, rest: List<String>): BrowseId? = when (rest.size) {
             0 -> folder
+            1 -> Shuffle(folder).takeIf { rest[0] == SHUFFLE }
             2 -> {
                 val index = rest[0].toNonNegativeInt()
                 if (index == null || !isVideoId(rest[1])) null else FolderSong(folder, index, rest[1])
@@ -181,6 +190,7 @@ val BrowseId.isCatalog: Boolean
     get() = when (this) {
         BrowseId.Explore, is BrowseId.CatalogFolder -> true
         is BrowseId.FolderSong -> folder is BrowseId.CatalogFolder
+        is BrowseId.Shuffle -> folder is BrowseId.CatalogFolder
         else -> false
     }
 
@@ -199,5 +209,6 @@ val BrowseId.kind: String
         is BrowseId.Artist -> "artist"
         is BrowseId.ServicePlaylist -> "service playlist"
         is BrowseId.FolderSong -> "song in ${folder.kind}"
+        is BrowseId.Shuffle -> "shuffle of ${folder.kind}"
         is BrowseId.SearchSong -> "search result"
     }

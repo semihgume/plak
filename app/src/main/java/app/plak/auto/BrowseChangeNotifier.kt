@@ -29,7 +29,8 @@ import kotlinx.coroutines.launch
  * the phone for a list reloads that folder only.
  *
  * The Playlists folder holds the recently played tile in front of the playlists
- * ([PLAYLISTS_LEADING_TILES]); its item count includes it. Catalog folders are not watched.
+ * ([PLAYLISTS_LEADING_TILES]); its item count includes it. A song folder's count includes its
+ * "Shuffle" row ([songFolderSize]). Catalog folders are not watched.
  *
  * [notify] gets the folder id and its new item count; it runs in [scope] (main thread).
  */
@@ -61,8 +62,8 @@ class BrowseChangeNotifier(
             try {
                 merge(
                     recentChanges(),
-                    liked.drop(1).map { mapOf(BrowseId.Liked.id to it.size) },
-                    downloaded.drop(1).map { mapOf(BrowseId.Downloads.id to it.size) },
+                    liked.drop(1).map { mapOf(BrowseId.Liked.id to songFolderSize(it.size)) },
+                    downloaded.drop(1).map { mapOf(BrowseId.Downloads.id to songFolderSize(it.size)) },
                     playlistChanges(),
                     orderChanges(),
                 ).collect { changes -> add(changes) }
@@ -83,7 +84,7 @@ class BrowseChangeNotifier(
 
     /** The recently played folder; the first value is the state the car already loaded. */
     private fun recentChanges(): Flow<Map<String, Int>> =
-        recentlyPlayed.drop(1).map { mapOf(BrowseId.Recent.id to it.size) }
+        recentlyPlayed.drop(1).map { mapOf(BrowseId.Recent.id to songFolderSize(it.size)) }
 
     /** The playlist folder plus every playlist that exists now or existed before the change. */
     private fun playlistChanges(): Flow<Map<String, Int>> {
@@ -96,7 +97,7 @@ class BrowseChangeNotifier(
             val changes = LinkedHashMap<String, Int>()
             changes[BrowseId.Playlists.id] = now.size + PLAYLISTS_LEADING_TILES
             before.forEach { changes[BrowseId.Playlist(it.id).id] = 0 }
-            now.forEach { changes[BrowseId.Playlist(it.id).id] = it.songCount }
+            now.forEach { changes[BrowseId.Playlist(it.id).id] = songFolderSize(it.songCount) }
             changes
         }.map { it.orEmpty() }
     }
@@ -107,14 +108,14 @@ class BrowseChangeNotifier(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun orderChanges(): Flow<Map<String, Int>> = merge(
-        songSort(SongListId.Recent).drop(1).map { mapOf(BrowseId.Recent.id to recentlyPlayed.first().size) },
-        songSort(SongListId.Liked).drop(1).map { mapOf(BrowseId.Liked.id to liked.first().size) },
-        songSort(SongListId.Downloads).drop(1).map { mapOf(BrowseId.Downloads.id to downloaded.first().size) },
+        songSort(SongListId.Recent).drop(1).map { mapOf(BrowseId.Recent.id to songFolderSize(recentlyPlayed.first().size)) },
+        songSort(SongListId.Liked).drop(1).map { mapOf(BrowseId.Liked.id to songFolderSize(liked.first().size)) },
+        songSort(SongListId.Downloads).drop(1).map { mapOf(BrowseId.Downloads.id to songFolderSize(downloaded.first().size)) },
         playlistSort.drop(1).map { mapOf(BrowseId.Playlists.id to playlistsFolderSize()) },
         knownPlaylists.filterNotNull().flatMapLatest { now ->
             now.map { playlist ->
                 songSort(SongListId.Playlist(playlist.id)).drop(1)
-                    .map { mapOf(BrowseId.Playlist(playlist.id).id to playlist.songCount) }
+                    .map { mapOf(BrowseId.Playlist(playlist.id).id to songFolderSize(playlist.songCount)) }
             }.merge()
         },
     )

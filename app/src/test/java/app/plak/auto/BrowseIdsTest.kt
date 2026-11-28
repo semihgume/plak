@@ -24,7 +24,9 @@ class BrowseIdsTest {
         BrowseId.SearchSong(testSong(3)),
         BrowseId.SearchSong(Song("a-b_c123XYZ", "Gidiyorum / “Şarkı”: 1/2", "Sezen Aksu, Ç", null, null, null)),
         BrowseId.SearchSong(testSong(4).copy(artistId = "UCartist", albumId = "MPREb_album")),
-    ) + catalogFolders + catalogFolders.map { BrowseId.FolderSong(it, 7, vid(8)) }
+        BrowseId.Shuffle(BrowseId.Liked), BrowseId.Shuffle(BrowseId.Recent), BrowseId.Shuffle(BrowseId.Downloads),
+        BrowseId.Shuffle(BrowseId.Playlist(42)),
+    ) + catalogFolders + catalogFolders.map { BrowseId.FolderSong(it, 7, vid(8)) } + catalogFolders.map { BrowseId.Shuffle(it) }
 
     @Test
     fun everyIdSurvivesTheRoundTrip() {
@@ -47,6 +49,12 @@ class BrowseIdsTest {
         assertEquals("plak:album/MPREb_x/3/dQw4w9WgXcQ", BrowseId.FolderSong(BrowseId.Album("MPREb_x"), 3, "dQw4w9WgXcQ").id)
         assertEquals("plak:artist/UCx", BrowseId.Artist("UCx").id)
         assertEquals("plak:service-playlist/RDCLAK5uy_x", BrowseId.ServicePlaylist("RDCLAK5uy_x").id)
+        assertEquals("plak:playlist/7/shuffle", BrowseId.Shuffle(BrowseId.Playlist(7)).id)
+        assertEquals("plak:liked/shuffle", BrowseId.Shuffle(BrowseId.Liked).id)
+        assertEquals("plak:album/MPREb_x/shuffle", BrowseId.Shuffle(BrowseId.Album("MPREb_x")).id)
+        // "shuffle" has the shape of a catalog id: an album of that name, whose own row is one level down.
+        assertEquals(BrowseId.Album("shuffle"), BrowseId.parse("plak:album/shuffle"))
+        assertEquals(BrowseId.Shuffle(BrowseId.Album("shuffle")), BrowseId.parse("plak:album/shuffle/shuffle"))
     }
 
     @Test
@@ -73,6 +81,9 @@ class BrowseIdsTest {
             "plak:album/MPREb_x/1/${vid(1)}/extra", "plak:artist", "plak:artist/", "plak:artist/UC:x",
             "plak:service-playlist", "plak:service-playlist/", "plak:service-playlist/PL x",
             "plak:servicePlaylist/PLx", "plak:service-playlist/PLx/0/short",
+            // The "Shuffle" row of a folder.
+            "plak:liked/Shuffle", "plak:liked/shuffle/1", "plak:liked/shuffle/1/${vid(1)}", "plak:shuffle",
+            "plak:playlists/shuffle", "plak:root/shuffle", "plak:explore/shuffle",
         )
         for (text in bad) assertNull(text, BrowseId.parse(text))
     }
@@ -91,12 +102,15 @@ class BrowseIdsTest {
         assertFalse(BrowseId.FolderSong(BrowseId.Liked, 0, vid(1)).isCatalog)
         assertFalse(BrowseId.Playlists.isCatalog)
         assertFalse(BrowseId.SearchSong(testSong(1)).isCatalog)
+        assertTrue(BrowseId.Shuffle(BrowseId.ServicePlaylist("PLx")).isCatalog)
+        assertFalse(BrowseId.Shuffle(BrowseId.Playlist(7)).isCatalog)
     }
 
     @Test
     fun logNamesCarryNoIds() {
         assertEquals("album", BrowseId.Album("MPREb_secret").kind)
         assertEquals("song in home shelf", BrowseId.FolderSong(BrowseId.HomeShelf(3), 1, vid(1)).kind)
+        assertEquals("shuffle of playlist", BrowseId.Shuffle(BrowseId.Playlist(7)).kind)
         for (id in all) {
             assertFalse(id.kind, id.kind.any(Char::isDigit))
             assertFalse(id.kind, id.kind.contains("MPREb") || id.kind.contains("UC") || id.kind.contains("PL"))

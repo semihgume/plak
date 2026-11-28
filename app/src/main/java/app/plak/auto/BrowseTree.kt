@@ -33,13 +33,17 @@ import app.plak.library.PlaylistSummary
  *         └── <artist>            (every item of the artist page, grouped by shelf)
  * ```
  *
+ * A list of songs (every library folder, an album, a service playlist) starts with a "Shuffle"
+ * row when it has at least [SHUFFLE_MIN_SONGS] songs; the car has no shuffle control of its own.
+ *
  * Every library list is in the order chosen for it on the phone (see [CarLibrary.songsOf]); by
  * default recently played and downloaded songs come newest first, liked songs most recently liked
  * first. Catalog folders keep the service's order.
  *
- * Songs are list rows; playlists, albums and artists are grid tiles with their cover. Playlists
- * and albums are browsable and playable; Android Auto plays such a tile from the top when it is
- * tapped instead of opening it. The recently played tile is only browsable, so it opens its list.
+ * Songs are list rows; playlists, albums and artists are grid tiles with their cover. Every tile
+ * is only browsable, so tapping it opens its list: Android Auto plays a tile that is also playable
+ * from the top instead of opening it. Playing the list from the top is its first song, or its
+ * "Shuffle" row.
  * Empty folders return an empty list (the car shows its own empty state). See [BrowseId] for the
  * ids.
  */
@@ -64,6 +68,8 @@ class BrowseTree(
         val albumsGroup: String,
         val artistsGroup: String,
         val playlistsGroup: String,
+        /** The row at the top of a song list that plays it in random order. */
+        val shuffle: String,
         val songCount: (Int) -> String,
     )
 
@@ -75,6 +81,7 @@ class BrowseTree(
         val explore: Uri?,
         /** The cover of an empty playlist and of a catalog item without a picture. */
         val emptyPlaylist: Uri?,
+        val shuffle: Uri?,
     )
 
     fun root(): MediaItem = folder(BrowseId.Root, "Plak", null, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, songListStyle())
@@ -108,6 +115,7 @@ class BrowseTree(
             PlayRequestResolver.indexIn(songs, parsed)?.let { songItem(BrowseId.FolderSong(parsed.folder, it, parsed.videoId), songs[it]) }
         }
         is BrowseId.SearchSong -> songItem(parsed, parsed.song)
+        is BrowseId.Shuffle -> if (offersShuffle(parsed.folder)) shuffleRow(parsed.folder, songsOf(parsed.folder).size).firstOrNull() else null
         null -> null
     }
 
@@ -124,10 +132,15 @@ class BrowseTree(
                 library.playlistsInOrder().map { playlistItem(it) }
             // The first page is where the tab is opened: the moment to show a newer home page.
             BrowseId.Explore -> catalog.shelves(refresh = page == 0).mapIndexed { i, shelf -> shelfItem(BrowseId.HomeShelf(i), shelf) }
-            is BrowseId.SongFolder -> library.songsOf(parsed).mapIndexed { i, song ->
-                songItem(BrowseId.FolderSong(parsed, i, song.videoId), song)
+            is BrowseId.SongFolder -> library.songsOf(parsed).let { songs ->
+                shuffleRow(parsed, songs.size) + songs.mapIndexed { i, song ->
+                    songItem(BrowseId.FolderSong(parsed, i, song.videoId), song)
+                }
             }
-            is BrowseId.CatalogFolder -> catalogChildren(parsed, catalog.content(parsed))
+            is BrowseId.CatalogFolder -> catalog.content(parsed).let { content ->
+                (if (offersShuffle(parsed)) shuffleRow(parsed, content.songs.size) else emptyList()) +
+                    catalogChildren(parsed, content)
+            }
             else -> return null
         }
         return all.page(page, pageSize)
@@ -174,8 +187,8 @@ class BrowseTree(
         catalogTile(BrowseId.ServicePlaylist(playlist.playlistId), playlist.title, playlist.subtitle, playlist.thumbnailUrl, group)
 
     /**
-     * An album, artist or service playlist as a grid tile. Albums and playlists play as a whole
-     * from their tile; an artist only opens.
+     * An album, artist or service playlist as a grid tile. Only browsable: tapping it opens it
+     * (a playable tile would play instead).
      */
     private fun catalogTile(id: BrowseId.CatalogFolder, title: String, subtitle: String?, thumbnail: String?, group: String?): MediaItem {
         val isArtist = id is BrowseId.Artist
@@ -184,7 +197,7 @@ class BrowseTree(
             .setSubtitle(subtitle)
             .setArtworkUri(cover(thumbnail) ?: icons.emptyPlaylist)
             .setIsBrowsable(true)
-            .setIsPlayable(!isArtist)
+            .setIsPlayable(false)
             .setMediaType(
                 when (id) {
                     is BrowseId.Album -> MediaMetadata.MEDIA_TYPE_ALBUM
@@ -206,10 +219,7 @@ class BrowseTree(
     private fun shelfItem(id: BrowseId.HomeShelf, title: String, thumbnail: String?): MediaItem =
         folder(id, title, cover(thumbnail), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, tileStyle())
 
-    /**
-     * Recently played, as the first tile of the Playlists tab. Not playable as a whole: the car
-     * plays a browsable and playable tile on tap, and this list is for picking a song from.
-     */
+    /** Recently played, as the first tile of the Playlists tab; only browsable, like every tile. */
     private fun recentItem(): MediaItem {
         val metadata = MediaMetadata.Builder()
             .setTitle(labels.recentlyPlayed)
@@ -228,14 +238,31 @@ class BrowseTree(
             .setSubtitle(labels.songCount(playlist.songCount))
             .setArtworkUri(cover(playlist.thumbnailUrls.firstOrNull()) ?: icons.emptyPlaylist)
             .setIsBrowsable(true)
-            // A browsable and playable item works like a playlist in the car: it gets a play button.
-            .setIsPlayable(playlist.songCount > 0)
+            // Only browsable, so tapping it opens its songs; a playable tile would play instead.
+            .setIsPlayable(false)
             .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
-            // Its songs as a list; the playlist itself as a grid tile. A browsable and playable
-            // item would otherwise get the parent's playable style (list).
+            // Its songs as a list; the playlist itself as a grid tile.
             .setExtras(songListStyle().asGridTile())
             .build()
         return MediaItem.Builder().setMediaId(BrowseId.Playlist(playlist.id).id).setMediaMetadata(metadata).build()
+    }
+
+    /** Whether the list of [folder] gets a "Shuffle" row: lists of songs only, not shelves or artists. */
+    private fun offersShuffle(folder: BrowseId.SongContainer) =
+        folder is BrowseId.SongFolder || folder is BrowseId.Album || folder is BrowseId.ServicePlaylist
+
+    /** The "Shuffle" row of a list of [songCount] songs, or nothing for a shorter list. */
+    private fun shuffleRow(folder: BrowseId.SongContainer, songCount: Int): List<MediaItem> {
+        if (songCount < SHUFFLE_MIN_SONGS) return emptyList()
+        val metadata = MediaMetadata.Builder()
+            .setTitle(labels.shuffle)
+            .setSubtitle(labels.songCount(songCount))
+            .setArtworkUri(icons.shuffle)
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_MIXED)
+            .build()
+        return listOf(MediaItem.Builder().setMediaId(BrowseId.Shuffle(folder).id).setMediaMetadata(metadata).build())
     }
 
     private fun songItem(id: BrowseId, song: Song, group: String? = null): MediaItem {
@@ -304,6 +331,12 @@ class BrowseTree(
 
 /** The Playlists tab shows this many tiles in front of the user's playlists: recently played. */
 const val PLAYLISTS_LEADING_TILES = 1
+
+/** A list of songs gets its "Shuffle" row from this many songs on. */
+const val SHUFFLE_MIN_SONGS = 2
+
+/** The item count of a library folder with [songCount] songs: the songs and the "Shuffle" row. */
+fun songFolderSize(songCount: Int) = songCount + if (songCount >= SHUFFLE_MIN_SONGS) 1 else 0
 
 /** Items [page] * [pageSize] until the next page; empty past the end or for invalid arguments. */
 fun <T> List<T>.page(page: Int, pageSize: Int): List<T> {

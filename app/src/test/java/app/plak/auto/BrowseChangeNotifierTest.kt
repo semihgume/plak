@@ -77,16 +77,18 @@ class BrowseChangeNotifierTest {
         assertEquals(emptyList<Pair<String, Int>>(), notified)
         advanceTimeBy(1)
         runCurrent()
-        assertEquals(listOf(BrowseId.Recent.id to 3, BrowseId.Liked.id to 1), notified)
+        // Three songs and the "Shuffle" row; a single song gets no "Shuffle" row.
+        assertEquals(listOf(BrowseId.Recent.id to 4, BrowseId.Liked.id to 1), notified)
     }
 
     @Test
     fun playlistChangesNotifyTheFolderAndEachPlaylistIncludingRemovedOnes() = notifierTest {
         playlists.value = listOf(summary(8, 2))
         settle()
-        // The Playlists folder holds the recently played tile and one playlist.
+        // The Playlists folder holds the recently played tile and one playlist; the playlist holds
+        // its "Shuffle" row and two songs.
         assertEquals(
-            listOf(BrowseId.Playlists.id to 2, BrowseId.Playlist(7).id to 0, BrowseId.Playlist(8).id to 2),
+            listOf(BrowseId.Playlists.id to 2, BrowseId.Playlist(7).id to 0, BrowseId.Playlist(8).id to 3),
             notified,
         )
     }
@@ -97,7 +99,7 @@ class BrowseChangeNotifierTest {
         settle()
         recent.value = emptyList()
         settle()
-        assertEquals(listOf(BrowseId.Recent.id to 2, BrowseId.Recent.id to 0), notified)
+        assertEquals(listOf(BrowseId.Recent.id to 3, BrowseId.Recent.id to 0), notified)
     }
 
     @Test
@@ -106,7 +108,7 @@ class BrowseChangeNotifierTest {
         settle()
         downloaded.value = emptyList()
         settle()
-        assertEquals(listOf(BrowseId.Downloads.id to 2, BrowseId.Downloads.id to 0), notified)
+        assertEquals(listOf(BrowseId.Downloads.id to 3, BrowseId.Downloads.id to 0), notified)
     }
 
     @Test
@@ -141,7 +143,7 @@ class BrowseChangeNotifierTest {
         notified.clear()
         sortOf(SongListId.Playlist(8)).value = SongSort(SongSortKey.ADDED, descending = false)
         settle()
-        assertEquals(listOf(BrowseId.Playlist(8).id to 3), notified)
+        assertEquals(listOf(BrowseId.Playlist(8).id to 4), notified)
     }
 
     private companion object {
