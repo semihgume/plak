@@ -12,7 +12,7 @@ Usage:
   --fetch   for the best direct audio URL (or itag 18 when there is no adaptive audio), request the
             first 64 KiB and the last 64 KiB with Range headers. 206 on both means the server hands
             out the end of the file; ANDROID_VR fails exactly that (it stops after about a minute).
-  --json    write the raw summaries to a file
+  --json    write the raw summaries to a file (use tools/probe/out/, which git ignores)
 
 One player request per identity, 1.5 s apart. Client constants come from public client tables
 (yt-dlp `_base.py`, MetrolistGroup/innertubex `YouTubeClient.kt`, November 2026); historical ones

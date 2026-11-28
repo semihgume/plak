@@ -31,7 +31,7 @@ class EventLogTest {
     fun `scrubs urls and visitor data before storing`() {
         val mirrored = mutableListOf<LogEntry>()
         val log = log(mirror = { mirrored += it })
-        log.w("source", "GET https://rr1---sn-x.googlevideo.com/videoplayback?ip=198.51.100.4 for CgtYb2tFcUhYV3l5NCiAqY3IBjIK")
+        log.w("source", "GET https://rr1---sn-x.googlevideo.com/videoplayback?ip=198.51.100.4 for CgtBQkNEZUZHaElqayiAgYCABjIK")
         val message = log.entries.value.single().message
         assertEquals("GET https://*.googlevideo.com/… for <visitor-data>", message)
         assertEquals(message, mirrored.single().message)

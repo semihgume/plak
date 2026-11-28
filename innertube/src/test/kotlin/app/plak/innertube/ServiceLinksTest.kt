@@ -16,7 +16,7 @@ class ServiceLinksTest {
     private val channel = "UCQm-Fc8TAF3c1hJffBPjxgw"
     private val album = "MPREb_tYc3r7GY2KB"
     private val olak = "OLAK5uy_mjQZVqXRnRdjC0H4RNbWffiMqpzZ125wE"
-    private val list = "PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG"
+    private val list = "PLabcdefghijklmnopqrstuvwxyz012345"
 
     private fun parsesTo(expected: ServiceLink?, vararg urls: String) {
         for (url in urls) assertEquals(url, expected, ServiceLinks.parse(url))

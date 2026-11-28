@@ -143,9 +143,9 @@ data class WidgetLayout(val shape: Shape, val allButtons: Boolean) {
 
         /**
          * From this height the artwork fills the row and the buttons sit under the texts: two
-         * text lines, a 40 dp button row and the padding need about 94 dp. Measured on a Mi 8
-         * (2026-11-22): a 4x1 widget is about 102 dp high and 276 dp wide in portrait, a 2x1
-         * one about 130 dp wide.
+         * text lines, a 40 dp button row and the padding need about 94 dp. Measured on a phone with
+         * a 1080 px wide screen (2026-11-22): a 4x1 widget is about 102 dp high and 276 dp wide in
+         * portrait, a 2x1 one about 130 dp wide.
          */
         const val SIDE_MIN_HEIGHT_DP = 90
 

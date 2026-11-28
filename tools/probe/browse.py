@@ -22,7 +22,8 @@ Filters (search): songs, videos, albums, artists, community, featured, all (no p
 Common options (after the sub-command):
   --hl en --gl US     interface language and region sent in the client context
   --no-visitor        send no visitor id at all
-  --save DIR          write each raw response to DIR/<kind>_<id>_pN.json
+  --save DIR          write each raw response to DIR/<kind>_<id>_pN.json (use tools/probe/out/,
+                      which git ignores)
   --fixture PATH      write each response trimmed for the offline tests: page 0 to PATH,
                       page 1 to PATH with "_continuation" before ".json", page N>1 with
                       "_continuationN". Trimming drops responseContext, trackingParams,

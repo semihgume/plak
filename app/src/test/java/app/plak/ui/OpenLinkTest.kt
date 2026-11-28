@@ -33,8 +33,8 @@ class OpenLinkTest {
             ServiceLink.SongLink("dQw4w9WgXcQ") to LinkTarget.PlaySong("dQw4w9WgXcQ"),
             ServiceLink.AlbumLink("MPREb_tYc3r7GY2KB") to LinkTarget.Open(AlbumRoute("MPREb_tYc3r7GY2KB")),
             ServiceLink.ArtistLink("UCQm-Fc8TAF3c1hJffBPjxgw") to LinkTarget.Open(ArtistRoute("UCQm-Fc8TAF3c1hJffBPjxgw")),
-            ServiceLink.PlaylistLink("PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG") to
-                LinkTarget.Open(CatalogPlaylistRoute("PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG")),
+            ServiceLink.PlaylistLink("PLabcdefghijklmnopqrstuvwxyz012345") to
+                LinkTarget.Open(CatalogPlaylistRoute("PLabcdefghijklmnopqrstuvwxyz012345")),
         )
         for ((link, expected) in cases) {
             vm.open(link)

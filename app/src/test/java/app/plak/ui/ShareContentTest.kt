@@ -42,8 +42,8 @@ class ShareContentTest {
             ShareContent.artist("Tarkan", "UCQm-Fc8TAF3c1hJffBPjxgw")!!.text,
         )
         assertEquals(
-            "https://music.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG",
-            ShareContent.playlist("Mix", "VLPLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG")!!.link,
+            "https://music.youtube.com/playlist?list=PLabcdefghijklmnopqrstuvwxyz012345",
+            ShareContent.playlist("Mix", "VLPLabcdefghijklmnopqrstuvwxyz012345")!!.link,
         )
     }
 

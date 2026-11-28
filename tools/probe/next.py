@@ -2,12 +2,15 @@
 """Print the anonymous "radio" queue YouTube Music builds for a song.
 
 Usage: python3 tools/probe/next.py <videoId> [--pages N] [--video-only] [--hl en --gl US]
-                                   [--save DIR]
+                                   [--save DIR] [--fixture PATH]
 
 Calls music.youtube.com/youtubei/v1/next with the WEB_REMIX client and playlistId
 RDAMVM<videoId>, prints one line per queue item, then follows up to N continuation
 pages (default 0). --video-only sends no playlist id, which returns just the seed plus
-an automix pointer. --save writes each raw response to DIR/next_<videoId>_pN.json.
+an automix pointer. --save writes each raw response to DIR/next_<videoId>_pN.json (use
+tools/probe/out/, which git ignores). --fixture PATH writes each response trimmed for the offline
+tests, named as browse.py names them (page 0 to PATH, later pages with "_continuation" or
+"_continuationN" before ".json").
 No cookies; the only identifier sent is a fresh anonymous visitor id.
 """
 import argparse
@@ -16,6 +19,8 @@ import os
 import re
 import urllib.error
 import urllib.request
+
+from browse import fixture_path, trim
 
 UA_WEB = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
 CLIENT_NAME = "WEB_REMIX"
@@ -150,6 +155,7 @@ def main():
     ap.add_argument("--hl", default="en")
     ap.add_argument("--gl", default="US")
     ap.add_argument("--save", metavar="DIR", help="write raw responses here")
+    ap.add_argument("--fixture", metavar="PATH", help="write trimmed responses for tests")
     args = ap.parse_args()
 
     visitor = visitor_data()
@@ -166,6 +172,12 @@ def main():
             os.makedirs(args.save, exist_ok=True)
             with open(os.path.join(args.save, f"next_{args.video_id}_p{page}.json"), "wb") as f:
                 f.write(raw)
+        if args.fixture and status == 200:
+            path = fixture_path(args.fixture, page)
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(trim(resp), f, ensure_ascii=False, separators=(",", ":"))
+            print(f"(fixture written: {path}, {os.path.getsize(path)} bytes; raw {len(raw)} bytes)")
         if status != 200:
             print(f"page {page}: http={status} {json.dumps(resp)[:300]}")
             return
