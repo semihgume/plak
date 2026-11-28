@@ -51,6 +51,21 @@ class DiscoveryViewModelTest {
     }
 
     @Test
+    fun `a page served from the cache does not ask the service again`() {
+        var now = 0L
+        val cache = DiscoveryCache({ now })
+        catalog.shelvesHandler = { what -> page(what) }
+        val first = ShelvesPageViewModel.charts(catalog, testScope(), cache)
+        val second = ShelvesPageViewModel.charts(catalog, testScope(), cache)
+        assertEquals(first.state.value, second.state.value)
+        assertEquals(listOf("charts"), catalog.calls)
+
+        now += DiscoveryCache.MAX_AGE_MS
+        ShelvesPageViewModel.charts(catalog, testScope(), cache)
+        assertEquals(listOf("charts", "charts"), catalog.calls)
+    }
+
+    @Test
     fun `a page stays loading until its answer arrives, an unreadable one fails without network blame`() {
         val gate = CompletableDeferred<ShelvesPage>()
         catalog.shelvesHandler = { gate.await() }

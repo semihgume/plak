@@ -1,5 +1,6 @@
 package app.plak.ui
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
@@ -18,15 +19,19 @@ import kotlinx.coroutines.CoroutineScope
 /*
  * View models of the discovery pages opened from the top of the Explore tab: the moods & genres
  * index, a mood or genre category, the charts, the new releases, and the full grid behind a
- * new-releases shelf. Each loads its page once, like the other catalog pages; the requests read
- * and parse their answer off the main thread themselves.
+ * new-releases shelf. Each loads its page once, like the other catalog pages, through the app's
+ * [DiscoveryCache], so a page opened again within minutes comes from memory; the requests read and
+ * parse their answer off the main thread themselves.
  */
 
-class MoodsViewModel(catalog: CatalogApi, scope: CoroutineScope = mainViewModelScope()) :
-    SinglePageViewModel<MoodsPage>(scope, "Moods", { catalog.moodsAndGenres() }) {
+class MoodsViewModel(
+    catalog: CatalogApi,
+    scope: CoroutineScope = mainViewModelScope(),
+    cache: DiscoveryCache = DiscoveryCache(SystemClock::elapsedRealtime),
+) : SinglePageViewModel<MoodsPage>(scope, "Moods", { cache.get("Moods") { catalog.moodsAndGenres() } }) {
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
-            initializer { MoodsViewModel(catalog()) }
+            initializer { MoodsViewModel(catalog(), cache = discoveryCache()) }
         }
     }
 }
@@ -38,34 +43,52 @@ class ShelvesPageViewModel(
     scope: CoroutineScope = mainViewModelScope(),
 ) : SinglePageViewModel<ShelvesPage>(scope, kind, load) {
     companion object {
-        fun category(catalog: CatalogApi, params: String, scope: CoroutineScope = mainViewModelScope()) =
-            ShelvesPageViewModel("Mood category", { catalog.moodCategory(params) }, scope)
+        fun category(
+            catalog: CatalogApi,
+            params: String,
+            scope: CoroutineScope = mainViewModelScope(),
+            cache: DiscoveryCache = DiscoveryCache(SystemClock::elapsedRealtime),
+        ) = ShelvesPageViewModel("Mood category", { cache.get("Mood category", params) { catalog.moodCategory(params) } }, scope)
 
-        fun charts(catalog: CatalogApi, scope: CoroutineScope = mainViewModelScope()) =
-            ShelvesPageViewModel("Charts", { catalog.charts() }, scope)
+        fun charts(
+            catalog: CatalogApi,
+            scope: CoroutineScope = mainViewModelScope(),
+            cache: DiscoveryCache = DiscoveryCache(SystemClock::elapsedRealtime),
+        ) = ShelvesPageViewModel("Charts", { cache.get("Charts") { catalog.charts() } }, scope)
 
-        fun newReleases(catalog: CatalogApi, scope: CoroutineScope = mainViewModelScope()) =
-            ShelvesPageViewModel("New releases", { catalog.newReleases() }, scope)
+        fun newReleases(
+            catalog: CatalogApi,
+            scope: CoroutineScope = mainViewModelScope(),
+            cache: DiscoveryCache = DiscoveryCache(SystemClock::elapsedRealtime),
+        ) = ShelvesPageViewModel("New releases", { cache.get("New releases") { catalog.newReleases() } }, scope)
 
         val CategoryFactory: ViewModelProvider.Factory = viewModelFactory {
-            initializer { category(catalog(), createSavedStateHandle().toRoute<MoodCategoryRoute>().params) }
+            initializer { category(catalog(), createSavedStateHandle().toRoute<MoodCategoryRoute>().params, cache = discoveryCache()) }
         }
         val ChartsFactory: ViewModelProvider.Factory = viewModelFactory {
-            initializer { charts(catalog()) }
+            initializer { charts(catalog(), cache = discoveryCache()) }
         }
         val NewReleasesFactory: ViewModelProvider.Factory = viewModelFactory {
-            initializer { newReleases(catalog()) }
+            initializer { newReleases(catalog(), cache = discoveryCache()) }
         }
     }
 }
 
-class CardGridViewModel(catalog: CatalogApi, more: ShelfMore.Grid, scope: CoroutineScope = mainViewModelScope()) :
-    SinglePageViewModel<List<CatalogItem>>(scope, "Card grid", { catalog.cardGrid(more) }) {
+class CardGridViewModel(
+    catalog: CatalogApi,
+    more: ShelfMore.Grid,
+    scope: CoroutineScope = mainViewModelScope(),
+    cache: DiscoveryCache = DiscoveryCache(SystemClock::elapsedRealtime),
+) : SinglePageViewModel<List<CatalogItem>>(
+    scope,
+    "Card grid",
+    { cache.get("Card grid", "${more.browseId}|${more.params}") { catalog.cardGrid(more) } },
+) {
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val route = createSavedStateHandle().toRoute<CardGridRoute>()
-                CardGridViewModel(catalog(), ShelfMore.Grid(route.browseId, route.params))
+                CardGridViewModel(catalog(), ShelfMore.Grid(route.browseId, route.params), cache = discoveryCache())
             }
         }
     }
@@ -73,6 +96,9 @@ class CardGridViewModel(catalog: CatalogApi, more: ShelfMore.Grid, scope: Corout
 
 private fun CreationExtras.catalog(): CatalogApi =
     (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as PlakApp).container.innerTube
+
+private fun CreationExtras.discoveryCache(): DiscoveryCache =
+    (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as PlakApp).container.discoveryCache
 
 /**
  * The title of a discovery page: the page's own once it is loaded, else the one it was opened

@@ -39,6 +39,8 @@ import app.plak.sorting.CollectionSortPrefs
 import app.plak.sorting.CollectionSortStore
 import app.plak.sorting.ListSortPrefs
 import app.plak.sorting.ListSortStore
+import app.plak.ui.CATALOG_TAG
+import app.plak.ui.DiscoveryCache
 import app.plak.widget.WidgetUpdater
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -52,6 +54,7 @@ import okhttp3.OkHttpClient
 import java.io.File
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.os.SystemClock
 import java.util.concurrent.TimeUnit
 
 private val LANGUAGE = Regex("[a-z]{2,3}")
@@ -75,9 +78,20 @@ class AppContainer(context: Context) {
         events = AppLog,
     )
 
-    /** Call when the configuration may have a new language: requests follow it from then on. */
+    /** The language and region requests are made in; set with [innerTube]'s. */
+    private var requestLocale = requestLanguage(context.resources.configuration) to requestRegion()
+
+    /**
+     * Call when the configuration may have a new language: requests follow it from then on. It is
+     * called on every configuration change and activity start, so the discovery pages are dropped
+     * only when the language or region really changed (their titles follow it).
+     */
     fun applyLocale(configuration: Configuration) {
-        innerTube.setLocale(requestLanguage(configuration), requestRegion())
+        val locale = requestLanguage(configuration) to requestRegion()
+        if (locale == requestLocale) return
+        requestLocale = locale
+        innerTube.setLocale(locale.first, locale.second)
+        discoveryCache.clear()
     }
 
     /** The app's language: the one chosen in settings, else the phone's. */
@@ -87,6 +101,12 @@ class AppContainer(context: Context) {
     /** The phone's region, whatever language the app is set to. */
     private fun requestRegion(): String =
         Resources.getSystem().configuration.locales[0].country.takeIf { it.matches(REGION) } ?: "US"
+
+    /** The discovery pages for a while; cleared with the language, since their titles follow it. */
+    val discoveryCache = DiscoveryCache(
+        SystemClock::elapsedRealtime,
+        onServed = { kind -> AppLog.d(CATALOG_TAG, "$kind page served from memory") },
+    )
 
     val settings = AppSettings(context)
 
